@@ -1,6 +1,7 @@
 import hashlib
 import io
 
+import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
@@ -66,3 +67,48 @@ def test_quote_parser_keeps_distinct_amounts_ambiguous():
     assert ambiguous
     assert fields["amount"] is None
     assert fields["date"] == ("2025-03-02", "1")
+
+
+def test_grouped_comma_decimal_quote_supports_automatic_payout(tmp_path):
+    quote = tmp_path / "quote.txt"
+    content = "Montant total TTC: 2 345,67 EUR\r\nDate du devis: 2025-03-02\r\n"
+    quote.write_bytes(content.encode("utf-8"))
+    payload = bundle("collision", [{"type": "text", "path": quote.name}])
+    payload["claim"]["estimated_amount_eur"] = "2345.67"
+
+    result = process(payload, tmp_path)
+
+    assert result["decision"]["route"] == "automatic"
+    assert result["decision"]["eligible_amount_eur"] == "2225.67"
+    assert "ev-quote-amount" in result["decision"]["citations"]
+    amount = next(entry for entry in result["evidence_store"]["evidences"]
+                  if entry["evidence_id"] == "ev-quote-amount")
+    assert amount["attributes"]["value"] == "2345.67"
+    assert amount["source_ref"] == "quote.txt#page=1"
+
+
+@pytest.mark.parametrize("total, expected", [
+    ("2345,67", "2345.67"),
+    ("1\u00a0234\u00a0567,89", "1234567.89"),
+    ("2\u202f345.67", "2345.67"),
+    ("23 45,67", None),
+    ("2345 678,90", None),
+    ("1 234\u202f567,89", None),
+    ("2  345,67", None),
+    ("2\n345,67", None),
+    ("2,345.67", None),
+    ("-2 345,67", None),
+    ("1 000 000 000 001,00", None),
+])
+def test_quote_amount_requires_valid_numeric_syntax(total, expected):
+    text = f"Total TTC: {total} EUR\nDate du devis: 2025-03-02\n".encode("utf-8")
+    fields, ambiguous = parse_quote(text, ".txt")
+    assert fields["amount"] == (None if expected is None else (expected, "1"))
+    assert not ambiguous
+
+
+def test_localized_quote_totals_keep_conflicting_values_ambiguous():
+    text = b"Total TTC: 2345.67 EUR\nTotal TTC: 2 346,67 EUR\n"
+    fields, ambiguous = parse_quote(text, ".txt")
+    assert ambiguous
+    assert fields["amount"] is None

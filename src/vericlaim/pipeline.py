@@ -17,7 +17,13 @@ REPO = Path(__file__).resolve().parents[2]
 SCHEMA = REPO / "contracts/evidence-store.schema.json"
 CONTRACT = REPO / "data/synthetic-dataset/contracts/auto-policy-synthetic.md"
 MAX_FILE = 20 * 1024 * 1024
-QUOTE_TOTAL = re.compile(r"^\s*(?:montant\s+)?total(?:\s+ttc)?\s*:\s*(\d+(?:\.\d+)?)\s+EUR\s*$", re.I | re.M)
+QUOTE_TOTAL = re.compile(
+    r"^\s*(?:montant\s+)?total(?:\s+ttc)?\s*:\s*"
+    r"((?:\d+|\d{1,3}(?P<separator>[ \u00a0\u202f])\d{3}(?:(?P=separator)\d{3})*)(?:[.,]\d+)?)"
+    r"\s+EUR\s*$",
+    re.I | re.M,
+)
+QUOTE_MONEY_TRANSLATION = str.maketrans({",": ".", " ": None, "\u00a0": None, "\u202f": None})
 QUOTE_DATE = re.compile(r"^\s*date du devis\s*:\s*(\d{4}-\d{2}-\d{2})\s*$", re.I | re.M)
 
 
@@ -52,6 +58,10 @@ def money(value):
     except InvalidOperation:
         return None
     return amount if amount.is_finite() and 0 <= amount <= Decimal("1000000000000") else None
+
+
+def quote_money(value):
+    return money(value.translate(QUOTE_MONEY_TRANSLATION))
 
 
 def iso(value):
@@ -123,7 +133,7 @@ def parse_quote(data, suffix):
         raise ValueError("Unsupported quote or image extension")
     fields = {"amount": {}, "date": {}}
     for page, text in pages:
-        for key, regex, normalize in (("amount", QUOTE_TOTAL, money), ("date", QUOTE_DATE, iso)):
+        for key, regex, normalize in (("amount", QUOTE_TOTAL, quote_money), ("date", QUOTE_DATE, iso)):
             for match in regex.finditer(text):
                 value = normalize(match.group(1))
                 if value is not None:
