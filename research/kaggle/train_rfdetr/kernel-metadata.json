@@ -1,0 +1,14 @@
+{
+  "id": "ibrahimtanjaoui/hackshield-vehide-rfdetr-large",
+  "title": "HackShield VehiDE RFDETR Large",
+  "code_file": "train_rfdetr.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": ["hendrichscullen/vehide-dataset-automatic-vehicle-damage-detection"],
+  "competition_sources": [],
+  "kernel_sources": ["ibrahimtanjaoui/hackshield-vehide-photo-freeze"],
+  "model_sources": []
+}

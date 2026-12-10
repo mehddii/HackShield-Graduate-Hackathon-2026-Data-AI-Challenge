@@ -28,6 +28,18 @@ kaggle kernels status ibrahimtanjaoui/hackshield-vehide-gpu-pilot
 
 Le pilote privé entraîne un petit modèle de localisation sur les images annotées de VehiDE. Il exporte les mesures IoU agrégées, avec une comparaison à un cadre de référence constant. Les règles de décision d'assurance utilisent uniquement les données et citations validées par la chaîne CPU.
 
+Le banc photo RF-DETR utilise 768 images d'entraînement, 128 de validation et 320 de test issues de VehiDE. Les groupes de prises de vue et les empreintes des fichiers sont disjoints entre les ensembles. Le script vérifie le SHA-256 du manifeste et ne prépare le dossier de test qu'après la sélection du checkpoint sur la validation. Le premier entraînement ajuste RF-DETR Large pendant trois époques sur un GPU Tesla T4.
+
+```powershell
+kaggle kernels push -p research/kaggle/freeze_photos --timeout 600
+kaggle kernels status ibrahimtanjaoui/hackshield-vehide-photo-freeze
+# Attendre le statut COMPLETE avant de lancer l'entraînement.
+kaggle kernels push -p research/kaggle/train_rfdetr --accelerator NvidiaTeslaT4 --timeout 2100
+kaggle kernels status ibrahimtanjaoui/hackshield-vehide-rfdetr-large
+```
+
+Le script d'entraînement utilise le manifeste correspondant à `research/kaggle/train_rfdetr/photo-freeze-summary.json`. Le résultat attendu fournit les métriques COCO du test et l'empreinte du checkpoint entraîné.
+
 ## Demarrage rapide
 
 1. Lire [BRIEF.md](BRIEF.md), puis choisir un niveau d'ambition.

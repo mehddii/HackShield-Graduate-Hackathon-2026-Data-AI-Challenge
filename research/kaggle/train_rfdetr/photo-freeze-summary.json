@@ -1,0 +1,55 @@
+{
+  "manifest_sha256": "1257556f3a19492928a5fe0a267776b01ae5363abae2361f3f8b6487b4a23aad",
+  "splits": {
+    "train": {
+      "images": 768,
+      "boxes": 2000,
+      "groups": 269,
+      "sha256": "a6256db3f05a98338a870d70ec48a130587255da12488c5f9b921d370c54b7a3",
+      "per_class": {
+        "be_den": 144,
+        "rach": 236,
+        "mop_lom": 315,
+        "tray_son": 860,
+        "thung": 130,
+        "mat_bo_phan": 189,
+        "vo_kinh": 126
+      }
+    },
+    "valid": {
+      "images": 128,
+      "boxes": 371,
+      "groups": 85,
+      "sha256": "91bb57d23f9a43cbd04d314131f3eba36d93fcae131898c2f78c2b081b2410c3",
+      "per_class": {
+        "vo_kinh": 22,
+        "mat_bo_phan": 36,
+        "be_den": 25,
+        "mop_lom": 53,
+        "rach": 59,
+        "tray_son": 151,
+        "thung": 25
+      }
+    },
+    "test": {
+      "images": 320,
+      "boxes": 835,
+      "groups": 190,
+      "sha256": "e3faf55a2141abaa225b0d186598595eccb6f51c16c580539f44f191b94c0b5c",
+      "per_class": {
+        "thung": 71,
+        "tray_son": 324,
+        "mat_bo_phan": 76,
+        "mop_lom": 139,
+        "rach": 123,
+        "be_den": 42,
+        "vo_kinh": 60
+      }
+    }
+  },
+  "pilot_validation_groups_excluded": 63,
+  "source_sha256": {
+    "original_train": "66b0ad04972311b2fdd3f8d78383e7ab3875beb78432997687092f0bbf6d8028",
+    "original_validation": "81895b801a4ab9b4413b3781b73afa5e073a3aee9987e16b9a19a92c2893f405"
+  }
+}

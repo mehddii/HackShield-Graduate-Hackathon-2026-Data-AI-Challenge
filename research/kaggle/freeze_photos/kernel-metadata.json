@@ -1,0 +1,14 @@
+{
+  "id": "ibrahimtanjaoui/hackshield-vehide-photo-freeze",
+  "title": "HackShield VehiDE Photo Freeze",
+  "code_file": "freeze_photos.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_internet": "false",
+  "dataset_sources": ["hendrichscullen/vehide-dataset-automatic-vehicle-damage-detection"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
