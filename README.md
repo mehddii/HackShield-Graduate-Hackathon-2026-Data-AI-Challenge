@@ -4,6 +4,21 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 
 Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
 
+## Prototype CPU de l'équipe 1demi
+
+Sous PowerShell, depuis ce dépôt et avec Python 3.11 ou supérieur :
+
+```powershell
+python -m pip install -r requirements.txt
+$env:PYTHONPATH = (Resolve-Path src).Path
+python -m pytest -q tests/unit
+python -m vericlaim run C:\chemin\vers\bundle.json
+```
+
+Le fichier `bundle.json` contient les objets `claim` et `policy`. La déclaration suit les champs du pack synthétique. Remplacez ses références de pièces par des objets `{"type": "pdf", "path": "devis.txt"}` ou `{"type": "image", "path": "dommage.svg"}`. Les chemins sont relatifs au fichier et peuvent porter un champ `sha256` à contrôler. La police reprend la structure de `data/synthetic-dataset/policies.json`. Le résultat contient la décision, la lettre, l'EvidenceStore et les erreurs d'extraction.
+
+La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. Le benchmark et le superviseur Windows résident à côté de ce dépôt dans le dossier `autoresearch` du workspace.
+
 ## Demarrage rapide
 
 1. Lire [BRIEF.md](BRIEF.md), puis choisir un niveau d'ambition.
