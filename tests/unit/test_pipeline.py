@@ -112,3 +112,87 @@ def test_localized_quote_totals_keep_conflicting_values_ambiguous():
     fields, ambiguous = parse_quote(text, ".txt")
     assert ambiguous
     assert fields["amount"] is None
+
+
+def claim_with_quotes(tmp_path, *quotes):
+    attachments = []
+    for index, text in enumerate(quotes, start=1):
+        file = tmp_path / f"quote-{index}.txt"
+        file.write_text(text, encoding="utf-8")
+        attachments.append({"type": "text", "path": file.name})
+    return bundle("collision", attachments)
+
+
+@pytest.mark.parametrize("form_fields, quote_details, cited_fact", [
+    ({}, "Total HT: 600 EUR\nTVA: 120 EUR\n", "ev-quote-tax"),
+    ({"vehicle_id": "UNIT-CAR-1"}, "Vehicle ID: UNIT-CAR-2\n", "ev-quote-vehicle"),
+    ({"description": "Rear bumper only, front intact."},
+     "Zone: pare-chocs avant uniquement; aucun dommage arriere.\n", "ev-quote-zone"),
+])
+def test_material_quote_contradictions_block_automatic_approval(tmp_path, form_fields, quote_details, cited_fact):
+    data = quote_details + "Total TTC: 800.25 EUR\nDate du devis: 2025-03-02\n"
+    claim = claim_with_quotes(tmp_path, data)
+    claim["claim"]["incident"].update(form_fields)
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "fraud_review"
+    assert decision["eligible_amount_eur"] is None
+    assert cited_fact in decision["citations"]
+
+
+def test_net_is_compared_to_net_and_payout_uses_gross(tmp_path):
+    claim = claim_with_quotes(
+        tmp_path, "Total HT: 800.25 EUR\nTVA: 400 EUR\nTotal TTC: 1200.25 EUR\nDate du devis: 2025-03-02\n",
+    )
+    claim["claim"]["incident"]["description"] = "Declared EUR 800.25 is the net amount before tax."
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "automatic"
+    assert decision["eligible_amount_eur"] == "1080.25"
+    assert "ev-quote-net" in decision["citations"]
+
+
+def test_explicit_preliminary_amount_matches_current_quote_history(tmp_path):
+    claim = claim_with_quotes(
+        tmp_path, "Devis final: remplace l'estimation provisoire de 800.25 EUR.\n"
+                  "Total TTC: 1400 EUR\nDate du devis: 2025-03-02\n",
+    )
+    claim["claim"]["incident"]["estimate_status"] = "preliminary"
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "automatic"
+    assert decision["eligible_amount_eur"] == "1280.00"
+    assert "ev-quote-prior-amount" in decision["citations"]
+
+
+@pytest.mark.parametrize("older_reference, expected_route", [
+    ("R1 V1", "automatic"), ("R2 V1", "human_review"),
+])
+def test_supersession_requires_an_exact_reference_link(tmp_path, older_reference, expected_route):
+    claim = claim_with_quotes(
+        tmp_path,
+        "Reference R1 V2. Cancels and replaces R1 V1.\nTotal TTC: 800.25 EUR\nDate du devis: 2025-03-03\n",
+        f"Reference {older_reference}\nTotal TTC: 650 EUR\nDate du devis: 2025-03-02\n",
+    )
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == expected_route
+    if expected_route == "automatic":
+        assert "ev-quote-superseded-reference" in decision["citations"]
+        assert decision["eligible_amount_eur"] == "680.25"
+
+
+@pytest.mark.parametrize("quote_text, date_text, route", [
+    ("Total including VAT: 800.25 EUR\nQuote date: 2025-03-16\n", "14/03/2025", "automatic"),
+    ("Total TTC: 800,25 €\nDate du devis: 2025-03-16\n", "2025-03-14", "automatic"),
+    ("Total TTC: 800,25 €\nDate du devis: 2025-03-16\n", "03/04/2025", "human_review"),
+])
+def test_quote_and_date_formats(tmp_path, quote_text, date_text, route):
+    claim = claim_with_quotes(tmp_path, quote_text)
+    claim["claim"]["incident"]["date"] = date_text
+    assert process(claim, tmp_path)["decision"]["route"] == route
+
+
+def test_mechanical_exclusion_does_not_use_irrelevant_quote_amount_for_fraud(tmp_path):
+    claim = claim_with_quotes(tmp_path, "Total TTC: 320 EUR\nDate du devis: 2025-02-20\n")
+    claim["claim"]["incident"]["type"] = "mechanical_failure"
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "automatic"
+    assert "C-02" in decision["citations"]
+    assert decision["fraud_signals"] == []

@@ -1,0 +1,14 @@
+{
+  "id": "ibrahimtanjaoui/hackshield-vehide-gpu-pilot",
+  "title": "HackShield VehiDE GPU Pilot",
+  "code_file": "vehide_pilot.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "false",
+  "dataset_sources": ["hendrichscullen/vehide-dataset-automatic-vehicle-damage-detection"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

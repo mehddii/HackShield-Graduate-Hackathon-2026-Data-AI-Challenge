@@ -19,6 +19,15 @@ Le fichier `bundle.json` contient les objets `claim` et `policy`. La déclaratio
 
 La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. Le benchmark et le superviseur Windows résident à côté de ce dépôt dans le dossier `autoresearch` du workspace.
 
+Le pilote GPU VehiDE est reproductible avec la CLI Kaggle depuis le dépôt.
+
+```powershell
+kaggle kernels push -p research/kaggle --accelerator NvidiaTeslaT4 --timeout 600
+kaggle kernels status ibrahimtanjaoui/hackshield-vehide-gpu-pilot
+```
+
+Le pilote privé entraîne un petit modèle de localisation sur les images annotées de VehiDE. Il exporte les mesures IoU agrégées, avec une comparaison à un cadre de référence constant. Les règles de décision d'assurance utilisent uniquement les données et citations validées par la chaîne CPU.
+
 ## Demarrage rapide
 
 1. Lire [BRIEF.md](BRIEF.md), puis choisir un niveau d'ambition.

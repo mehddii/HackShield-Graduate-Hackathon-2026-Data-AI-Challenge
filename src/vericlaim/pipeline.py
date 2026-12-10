@@ -17,14 +17,44 @@ REPO = Path(__file__).resolve().parents[2]
 SCHEMA = REPO / "contracts/evidence-store.schema.json"
 CONTRACT = REPO / "data/synthetic-dataset/contracts/auto-policy-synthetic.md"
 MAX_FILE = 20 * 1024 * 1024
-QUOTE_TOTAL = re.compile(
-    r"^\s*(?:montant\s+)?total(?:\s+ttc)?\s*:\s*"
+EURO_AMOUNT = (
     r"((?:\d+|\d{1,3}(?P<separator>[ \u00a0\u202f])\d{3}(?:(?P=separator)\d{3})*)(?:[.,]\d+)?)"
-    r"\s+EUR\s*$",
-    re.I | re.M,
+    r"[ \t\u00a0\u202f]*(?:EUR|€)(?=[\s.!]|$)"
+)
+QUOTE_TOTAL = re.compile(
+    r"^[ \t]*(?:(?:montant[ \t]+)?total(?:[ \t]+ttc)?|total including vat|gross total)"
+    r"[ \t]*:[ \t]*" + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
+)
+QUOTE_NET = re.compile(
+    r"^[ \t]*(?:total ht|net total|subtotal before tax)[ \t]*:[ \t]*"
+    + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
+)
+QUOTE_TAX = re.compile(
+    r"^[ \t]*(?:tva|vat|tax)[ \t]*:[ \t]*" + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
 )
 QUOTE_MONEY_TRANSLATION = str.maketrans({",": ".", " ": None, "\u00a0": None, "\u202f": None})
-QUOTE_DATE = re.compile(r"^\s*date du devis\s*:\s*(\d{4}-\d{2}-\d{2})\s*$", re.I | re.M)
+QUOTE_DATE = re.compile(
+    r"^[ \t]*(?:date du devis|quote date)[ \t]*:[ \t]*(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})[ \t]*$",
+    re.I | re.M,
+)
+QUOTE_VEHICLE = re.compile(
+    r"^[ \t]*(?:identifiant v[ée]hicule|vehicle id|vin)[ \t]*:[ \t]*([-\w]+)[ \t]*$", re.I | re.M,
+)
+QUOTE_ZONE = re.compile(r"^[ \t]*(?:zone|damage zone)[ \t]*:[ \t]*([^\r\n]+)", re.I | re.M)
+QUOTE_REFERENCE = re.compile(
+    r"^[ \t]*(?:r[ée]f[ée]rence|quote ref(?:erence)?)[ \t]*:?[ \t]+([A-Z0-9-]+[ \t]+V\d+)\b",
+    re.I | re.M,
+)
+QUOTE_REPLACES = re.compile(r"\b(?:annule et remplace|cancels and replaces)[ \t]+([A-Z0-9-]+[ \t]+V\d+)\b", re.I)
+QUOTE_PRELIMINARY = re.compile(
+    r"\b(?:remplace l['’]estimation provisoire de|replaces the preliminary estimate of)[ \t]+"
+    + EURO_AMOUNT, re.I,
+)
+DECLARED_AMOUNT_PHRASE = (
+    r"\bdeclared(?:[ \t]+estimate)?"
+    r"(?:[ \t]+(?:EUR[ \t]*|€[ \t]*)?\d(?:[\d ,.]*\d)?(?:[ \t]+EUR|[ \t]*€)?)?"
+    r"[ \t]+is[ \t]+"
+)
 
 
 class Attachment(BaseModel):
@@ -65,10 +95,30 @@ def quote_money(value):
 
 
 def iso(value):
-    try:
-        return date.fromisoformat(value).isoformat()
-    except (ValueError, TypeError):
+    if not isinstance(value, str):
         return None
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            return date.fromisoformat(value).isoformat()
+        if re.fullmatch(r"\d{2}/\d{2}/\d{4}", value):
+            day, month, year = map(int, value.split("/"))
+            if day > 12 or day == month:
+                return date(year, month, day).isoformat()
+    except ValueError:
+        return None
+    return None
+
+
+def exclusive_damage_zone(value):
+    """Read a stated exclusive zone without using mentions in negated clauses."""
+    first_clause = re.split(r"[,;.!]", value, maxsplit=1)[0].strip().casefold()
+    if re.fullmatch(r"(?:rear (?:bumper|damage)|(?:pare-chocs|dommages?) arri[eè]re) (?:only|uniquement)",
+                    first_clause):
+        return "rear"
+    if re.fullmatch(r"(?:front (?:bumper|damage)|(?:pare-chocs|dommages?) avant) (?:only|uniquement)",
+                    first_clause):
+        return "front"
+    return None
 
 
 def check_store(store):
@@ -106,12 +156,34 @@ def contract_sections():
 def collect_form(claim, store):
     incident = claim.incident
     kind = incident.get("type")
-    if kind is None and "choc" in str(incident.get("description", "")).casefold():
+    description = str(incident.get("description", ""))
+    if kind is None and re.search(r"\bchoc\b", description, re.I) and not re.search(r"\bsans\s+choc\b", description, re.I):
         kind = "collision"
+    vehicle = incident.get("vehicle_id")
+    zone = incident.get("damage_zone")
+    zone = zone if zone in ("front", "rear") else exclusive_damage_zone(description)
+    tax_basis = incident.get("estimate_tax_basis")
+    if tax_basis is None and re.search(
+            DECLARED_AMOUNT_PHRASE + r"(?:the[ \t]+)?(?:net amount|amount before tax)\b",
+            description, re.I):
+        tax_basis = "net"
+    status = incident.get("estimate_status")
+    if status is None and re.search(
+            DECLARED_AMOUNT_PHRASE + r"(?:a[ \t]+|the[ \t]+)?preliminary (?:amount|estimate)\b",
+            description, re.I):
+        status = "preliminary"
     for key, path, fact, val in (
         ("type", "/incident/type" if incident.get("type") else "/incident/description", "Declared incident type", kind),
         ("date", "/incident/date", "Declared incident date", iso(incident.get("date"))),
         ("amount", "/estimated_amount_eur", "Declared estimate EUR", money(claim.estimated_amount_eur)),
+        ("vehicle", "/incident/vehicle_id", "Declared vehicle identifier",
+         vehicle.strip().upper() if isinstance(vehicle, str) and vehicle.strip() else None),
+        ("zone", "/incident/damage_zone" if zone == incident.get("damage_zone") else "/incident/description",
+         "Declared exclusive damage zone", zone),
+        ("tax-basis", "/incident/estimate_tax_basis" if "estimate_tax_basis" in incident else "/incident/description",
+         "Declared amount tax basis", tax_basis if tax_basis in ("net", "gross") else None),
+        ("amount-status", "/incident/estimate_status" if "estimate_status" in incident else "/incident/description",
+         "Declared amount preliminary status", status if status == "preliminary" else None),
     ):
         if val is not None:
             evidence(store, f"ev-form-{key}", "form", f"claim.json#{path}", fact, str(val))
@@ -131,18 +203,45 @@ def parse_quote(data, suffix):
         pages = [("1", data.decode("utf-8-sig"))]
     else:
         raise ValueError("Unsupported quote or image extension")
-    fields = {"amount": {}, "date": {}}
+    extractors = (
+        ("amount", QUOTE_TOTAL, quote_money), ("date", QUOTE_DATE, iso),
+        ("net", QUOTE_NET, quote_money), ("tax", QUOTE_TAX, quote_money),
+        ("vehicle", QUOTE_VEHICLE, str.upper), ("zone", QUOTE_ZONE, exclusive_damage_zone),
+        ("reference", QUOTE_REFERENCE, lambda value: " ".join(value.upper().split())),
+        ("replaces", QUOTE_REPLACES, lambda value: " ".join(value.upper().split())),
+        ("prior-amount", QUOTE_PRELIMINARY, quote_money),
+    )
+    fields = {key: {} for key, _, _ in extractors}
     for page, text in pages:
-        for key, regex, normalize in (("amount", QUOTE_TOTAL, quote_money), ("date", QUOTE_DATE, iso)):
+        text = "\n".join(text.splitlines())
+        for key, regex, normalize in extractors:
             for match in regex.finditer(text):
                 value = normalize(match.group(1))
                 if value is not None:
                     fields[key][str(value)] = page
-    if not any(fields.values()):
+    if not fields["amount"] and not fields["date"]:
         raise ValueError("No usable embedded quote fields")
     result = {key: (next(iter(values.items())) if len(values) == 1 else None)
               for key, values in fields.items()}
     return result, any(len(values) > 1 for values in fields.values())
+
+
+def select_quote(quotes):
+    if len(quotes) == 1:
+        return quotes[0], None
+    if len(quotes) != 2:
+        return None, None
+    for current, previous in (quotes, quotes[::-1]):
+        ref = current[2]["reference"]
+        replaces = current[2]["replaces"]
+        prior = previous[2]["reference"]
+        if ref is None or replaces is None or prior is None or replaces[0] != prior[0]:
+            continue
+        group, revision = ref[0].rsplit(" V", 1)
+        prior_group, prior_revision = prior[0].rsplit(" V", 1)
+        if group == prior_group and int(revision) > int(prior_revision):
+            return current, previous
+    return None, None
 
 
 def collect_files(claim, root, store):
@@ -183,16 +282,58 @@ def collect_files(claim, root, store):
                 issues.append("invalid_input")
         except (OSError, ValueError, ElementTree.ParseError):
             issues.append("extraction_failed" if item.type in {"pdf", "text"} else "low_quality")
-    if len(quotes) == 1:
-        source, digest, fields = quotes[0]
+    selected, superseded = select_quote(quotes)
+    if selected is not None:
+        source, digest, fields = selected
         for key, value in fields.items():
             if value is not None:
                 fact, page = value
                 evidence(store, f"ev-quote-{key}", "pdf", f"{source}#page={page}",
                          f"Quote {key}", fact, sha256=digest, role="repair_quote")
+        if superseded is not None:
+            prior_path, prior_hash, prior_fields = superseded
+            reference, page = prior_fields["reference"]
+            evidence(store, "ev-quote-superseded-reference", "pdf", f"{prior_path}#page={page}",
+                     "Reference of the superseded quote", reference, sha256=prior_hash, role="repair_quote")
     elif len(quotes) > 1:
         issues.append("ambiguous_quote")
     return issues
+
+
+def audit_evidence(entries, issues):
+    values = {key: entry["attributes"]["value"] for key, entry in entries.items()}
+    if values.get("ev-form-type") == "mechanical_failure":
+        return [], []
+    signals, signal_refs = [], []
+
+    def flag(message, *keys):
+        signals.append(message)
+        signal_refs.extend(keys)
+
+    form_date, quote_date = values.get("ev-form-date"), values.get("ev-quote-date")
+    declared, quoted = money(values.get("ev-form-amount")), money(values.get("ev-quote-amount"))
+    net, tax = money(values.get("ev-quote-net")), money(values.get("ev-quote-tax"))
+    if form_date and quote_date and quote_date < form_date:
+        flag("Quote date predates the incident", "ev-form-date", "ev-quote-date")
+    if net is not None and tax is not None and quoted is not None and abs(net + tax - quoted) > Decimal("0.01"):
+        flag("Quoted net plus tax conflicts with the gross total", "ev-quote-net", "ev-quote-tax", "ev-quote-amount")
+    for field, message in (
+        ("vehicle", "Claim and quote identify different vehicles"),
+        ("zone", "Declared damage and quoted repairs identify different exclusive zones"),
+    ):
+        form_key, quote_key = f"ev-form-{field}", f"ev-quote-{field}"
+        if form_key in values and quote_key in values and values[form_key] != values[quote_key]:
+            flag(message, form_key, quote_key)
+    comparable_key = "ev-quote-net" if values.get("ev-form-tax-basis") == "net" else "ev-quote-amount"
+    comparable = money(values.get(comparable_key))
+    preliminary = (values.get("ev-form-amount-status") == "preliminary"
+                   and declared == money(values.get("ev-quote-prior-amount")))
+    if declared is not None and comparable_key == "ev-quote-net" and comparable is None and quoted is not None:
+        issues.append("unverified_tax_basis")
+    if declared is not None and comparable is not None and not preliminary:
+        if abs(declared - comparable) > max(100, comparable * Decimal("0.20")):
+            flag("Declared amount and quote materially differ", "ev-form-amount", comparable_key)
+    return signals, signal_refs
 
 
 def arbitrate(store):
@@ -224,6 +365,13 @@ def arbitrate(store):
     else:
         decision, route, reason = "covered", "automatic", "covered_collision"
         refs = ["ev-form-type", "ev-form-date", "ev-policy", "ev-quote-amount", "C-01", "C-05"]
+        for paired in (
+            ("ev-quote-reference", "ev-quote-replaces", "ev-quote-superseded-reference"),
+            ("ev-form-amount-status", "ev-quote-prior-amount"),
+            ("ev-form-tax-basis", "ev-quote-net", "ev-quote-tax"),
+        ):
+            if all(key in entries for key in paired):
+                refs.extend(paired)
         cap = money(policy.get("cap_eur"))
         eligible = quote if cap is None else min(quote, cap)
         payout = str(max(Decimal(0), eligible - money(policy["deductible_eur"])).quantize(
@@ -296,16 +444,7 @@ def process(payload, root):
         evidence(store, f"ev-contract-{clause.lower()}", "contract", f"auto-policy-synthetic.md#{clause}",
                  text.strip(), clause, version=version)
     entries = get_entries(store)
-    values = {key: entry["attributes"]["value"] for key, entry in entries.items()}
-    signals, signal_refs = [], []
-    form_date, quote_date = values.get("ev-form-date"), values.get("ev-quote-date")
-    declared, quoted = money(values.get("ev-form-amount")), money(values.get("ev-quote-amount"))
-    if form_date and quote_date and quote_date < form_date:
-        signals.append("Quote date predates the incident")
-        signal_refs.extend(["ev-form-date", "ev-quote-date"])
-    if declared is not None and quoted is not None and abs(declared - quoted) > max(100, quoted * Decimal("0.20")):
-        signals.append("Declared amount and quote materially differ")
-        signal_refs.extend(["ev-form-amount", "ev-quote-amount"])
+    signals, signal_refs = audit_evidence(entries, issues)
     missing = [name for key, name in (("ev-form-date", "incident date"),
                                       ("ev-form-type", "incident type"), ("ev-quote-amount", "repair quote"))
                if key not in entries]
