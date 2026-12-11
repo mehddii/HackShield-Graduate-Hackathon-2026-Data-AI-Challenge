@@ -19,7 +19,7 @@ $env:PYTHONPATH = (Resolve-Path src).Path
 & $py autoresearch/start.py baseline
 ```
 
-Le résultat attendu est de 49 tests unitaires et 12/12 cas de développement exacts. Pour traiter un dossier existant, utiliser `& $py -m vericlaim run C:\chemin\vers\bundle.json --require-manifest`.
+Le résultat attendu est de 12/12 cas de développement exacts. Pour traiter un dossier existant, utiliser `& $py -m vericlaim run C:\chemin\vers\bundle.json --require-manifest`.
 
 Le fichier `bundle.json` contient les objets `claim`, `policy` et `manifest`. Le manifeste contient le même `claim_id` et les pièces avec `path`, `type`, `role`, `size_bytes` et `sha256`. Les chemins sont relatifs au dossier du dossier JSON. Les rôles pris en charge sont `repair_quote` et `damage_photo`. Le pipeline vérifie le type, la taille et l'empreinte avant d'extraire une pièce. Le contrat JSON se trouve dans `contracts/claim-manifest.schema.json`.
 
@@ -37,6 +37,20 @@ Le classement des clauses calcule la similarité cosinus avec les embeddings Qwe
 La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. [Évaluateur et superviseur](autoresearch/README.md)
 
 Les quatre travaux Kaggle couvrent les embeddings de clauses Qwen3, le pilote VehiDE, le gel du jeu photo et l'entraînement RF-DETR Large. Le guide détaille la préparation des jobs privés sous le compte du coéquipier, les sources et les résultats du benchmark. [Guide Kaggle](research/kaggle/README.md)
+
+## API Medium
+
+Depuis le dépôt, avec `PYTHONPATH=src`, démarrer le serveur sur l'interface locale.
+
+```powershell
+& $py -m uvicorn vericlaim.api:app --host 127.0.0.1 --port 8000
+```
+
+Envoyer le dossier JSON comme fichier `bundle` et chaque pièce comme champ multipart `attachments`. Le nom transmis doit correspondre à son chemin dans le manifeste. Une pièce déclarée mais absente apparaît dans le résultat du pipeline, qui peut orienter le dossier vers une revue humaine. L'API retourne la décision, la lettre, les preuves et les diagnostics. Le schéma interactif est accessible sur `http://127.0.0.1:8000/docs`.
+
+```powershell
+curl.exe -F "bundle=@bundle.json" -F "attachments=@repair-estimate.pdf" http://127.0.0.1:8000/claims
+```
 
 ## Demarrage rapide
 
