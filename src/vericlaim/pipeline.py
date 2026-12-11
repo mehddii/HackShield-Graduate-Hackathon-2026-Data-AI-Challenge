@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from .damage import claim_damage, compare_damage, quote_repairs
 from .intake import IntakeFailure, validate_manifest, verified_attachment
+from .ocr import scan_pdf_pages
 from .ranking import rank_clauses
 from .stages import StageWorker
 
@@ -145,10 +146,10 @@ def check_store(store):
         raise ValueError("Evidence belongs to another claim")
 
 
-def evidence(store, key, source_type, source_ref, fact, value, **attributes):
+def evidence(store, key, source_type, source_ref, fact, value, *, confidence=1, **attributes):
     store["evidences"].append({
         "evidence_id": key, "source_type": source_type, "source_ref": source_ref,
-        "claim": fact, "confidence": 1,
+        "claim": fact, "confidence": confidence,
         "attributes": {"owner": store["claim_id"], "value": value, **attributes},
     })
 
@@ -206,7 +207,7 @@ def collect_form(claim, store):
                  "Damage described in the claim", damage)
 
 
-def parse_quote(data, suffix):
+def parse_quote(data, suffix, *, page_sources=None):
     if suffix == ".pdf":
         from pypdf import PdfReader
         from pypdf.errors import PdfReadError
@@ -216,6 +217,12 @@ def parse_quote(data, suffix):
                      for number, page in enumerate(PdfReader(io.BytesIO(data)).pages, 1)]
         except (PdfReadError, ValueError) as error:
             raise ValueError("Unreadable quote PDF") from error
+        missing_text = [page for page, text in pages if not text.strip()]
+        if missing_text:
+            scans = scan_pdf_pages(data, missing_text)
+            pages = [(page, scans[page][0] if page in scans else text) for page, text in pages]
+            if page_sources is not None:
+                page_sources.update({page: source for page, (_, source) in scans.items()})
     elif suffix == ".txt":
         pages = [("1", data.decode("utf-8-sig"))]
     else:
@@ -300,6 +307,7 @@ def select_quote(quotes, claim_id):
 def collect_files(attachments, root, claim_id):
     store = {"claim_id": claim_id, "evidences": []}
     issues, quotes, hashes = [], [], set()
+    ocr_sources = {}
     for item in attachments:
         try:
             relative, suffix, digest, data = verified_attachment(item, root)
@@ -313,11 +321,13 @@ def collect_files(attachments, root, claim_id):
                          "Readable synthetic SVG received", "readable_svg", sha256=digest,
                          role=item.role, size_bytes=item.size_bytes, scope="integration_fixture")
             else:
-                fields, ambiguous = parse_quote(data, suffix)
+                page_sources = {}
+                fields, ambiguous = parse_quote(data, suffix, page_sources=page_sources)
                 if ambiguous:
                     issues.append({"path": relative, "code": "ambiguous_quote", "detail": "Competing quote fields"})
                 else:
                     quotes.append((relative, digest, fields, item.size_bytes))
+                    ocr_sources[relative] = page_sources
         except IntakeFailure as error:
             issues.append({"path": item.path, "code": error.code, "detail": str(error)})
         except (OSError, ValueError, ElementTree.ParseError) as error:
@@ -330,7 +340,8 @@ def collect_files(attachments, root, claim_id):
             if value is not None:
                 fact, page = value
                 evidence(store, f"ev-quote-{key}", "pdf", f"{source}#page={page}",
-                         f"Quote {key}", fact, sha256=digest, role="repair_quote", size_bytes=size)
+                         f"Quote {key}", fact, sha256=digest, role="repair_quote", size_bytes=size,
+                         **ocr_sources[source].get(page, {}))
         for index, (prior_path, prior_hash, prior_fields, prior_size) in enumerate(superseded, 1):
             for key in ("reference", "replaces"):
                 if prior_fields[key] is not None:
@@ -357,10 +368,16 @@ def audit_evidence(entries, issues):
     form_date, quote_date = values.get("ev-form-date"), values.get("ev-quote-date")
     declared, quoted = money(values.get("ev-form-amount")), money(values.get("ev-quote-amount"))
     net, tax = money(values.get("ev-quote-net")), money(values.get("ev-quote-tax"))
+    total_key, net_key, tax_key = "ev-quote-amount", "ev-quote-net", "ev-quote-tax"
+    ocr_total = entries.get(total_key, {}).get("attributes", {}).get("ocr_backend")
+    tax_mismatch = net is not None and tax is not None and quoted is not None and abs(net + tax - quoted) > Decimal("0.01")
+    uncertain_ocr_tax = tax_mismatch and any(
+        entries[key]["attributes"].get("ocr_backend") for key in (total_key, net_key, tax_key)
+    )
     if form_date and quote_date and quote_date < form_date:
         flag("Quote date predates the incident", "ev-form-date", "ev-quote-date")
-    if net is not None and tax is not None and quoted is not None and abs(net + tax - quoted) > Decimal("0.01"):
-        flag("Quoted net plus tax conflicts with the gross total", "ev-quote-net", "ev-quote-tax", "ev-quote-amount")
+    if tax_mismatch and not uncertain_ocr_tax:
+        flag("Quoted net plus tax conflicts with the gross total", net_key, tax_key, total_key)
     for field, message in (
         ("vehicle", "Claim and quote identify different vehicles"),
         ("zone", "Declared damage and quoted repairs identify different exclusive zones"),
@@ -381,6 +398,12 @@ def audit_evidence(entries, issues):
     comparable = money(values.get(comparable_key))
     preliminary = (values.get("ev-form-amount-status") == "preliminary"
                    and declared == money(values.get("ev-quote-prior-amount")))
+    if (ocr_total and (quote_date is None or net is None or tax is None or net + tax != quoted
+                       or (declared is not None and declared != comparable and not preliminary))
+            or uncertain_ocr_tax):
+        issues.append("unverified_ocr_quote")
+        review_refs.extend(key for key in (total_key, net_key, tax_key, "ev-quote-date", "ev-form-amount")
+                           if key in entries)
     if declared is not None and comparable_key == "ev-quote-net" and comparable is None and quoted is not None:
         issues.append("unverified_tax_basis")
     if declared is not None and comparable is not None and not preliminary:
@@ -418,6 +441,8 @@ def arbitrate(store):
     else:
         decision, route, reason = "covered", "automatic", "covered_collision"
         refs = ["ev-form-type", "ev-form-date", "ev-policy", "ev-quote-amount", "C-01", "C-05"]
+        if entries["ev-quote-amount"]["attributes"].get("ocr_backend"):
+            refs.extend(("ev-quote-date", "ev-quote-net", "ev-quote-tax"))
         for paired in (
             ("ev-form-amount-status", "ev-quote-prior-amount"),
             ("ev-form-tax-basis", "ev-quote-net", "ev-quote-tax"),

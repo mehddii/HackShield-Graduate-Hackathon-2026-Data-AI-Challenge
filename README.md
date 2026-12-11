@@ -34,7 +34,7 @@ La sortie contient la décision, la lettre, l'EvidenceStore, les incidents par p
 
 Le classement des clauses calcule la similarité cosinus avec les embeddings Qwen3 pré-calculés des clauses et des contextes structurés du produit. L'index est lié par SHA-256 au texte du contrat embarqué. Le moteur peut classer les clauses sans réseau à l'exécution. Les règles de couverture évaluent toujours les clauses applicables, quelle que soit leur place dans le classement.
 
-La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. [Évaluateur et superviseur](autoresearch/README.md)
+Le prototype lit les devis texte, les PDF avec texte incorporé et les devis numérisés. Il contrôle les SVG du kit sans déduire de dommages de leurs légendes. [Évaluateur et superviseur](autoresearch/README.md)
 
 Les quatre travaux Kaggle couvrent les embeddings de clauses Qwen3, le pilote VehiDE, le gel du jeu photo et l'entraînement RF-DETR Large. Le guide détaille la préparation des jobs privés sous le compte du coéquipier, les sources et les résultats du benchmark. [Guide Kaggle](research/kaggle/README.md)
 
@@ -51,6 +51,19 @@ Envoyer le dossier JSON comme fichier `bundle` et chaque pièce comme champ mult
 ```powershell
 curl.exe -F "bundle=@bundle.json" -F "attachments=@repair-estimate.pdf" http://127.0.0.1:8000/claims
 ```
+
+### OCR des devis numérisés
+
+Les pages avec texte incorporé passent directement par `pypdf`. Pour les pages image, PDFium rend la page et le mode par défaut `VERICLAIM_OCR=auto` privilégie RapidOCR sur CUDA. Si CUDA est indisponible ou si la reconnaissance GPU échoue, Tesseract traite la page sur le CPU. Installer Tesseract et les langues `eng` et `fra` sur le système. Sous Debian ou Ubuntu, les paquets sont `tesseract-ocr`, `tesseract-ocr-eng` et `tesseract-ocr-fra`. Choisir `VERICLAIM_OCR=cpu` pour une exécution CPU reproductible.
+
+Sur une machine avec CUDA 13 et cuDNN 9, installer les dépendances GPU optionnelles et vérifier les sessions CUDA avant de lancer l'API. RapidOCR utilise les modèles multilingues PP-OCRv6 Small. Les dépendances GPU restent facultatives pour le poste de démonstration CPU.
+
+```powershell
+& $py -m pip install -r requirements-gpu.txt
+& $py -c "from vericlaim.ocr import gpu_engine; assert gpu_engine() is not None, 'Le provider CUDA est indisponible'"
+```
+
+Les preuves OCR gardent leur numéro de page, le moteur et le score de lecture. Un devis numérisé doit comporter une date et un total égal au montant hors taxe plus la taxe pour permettre un paiement automatique. En cas de lecture incertaine ou de montant non corroboré, le dossier reste en revue. Le test OCR de bout en bout génère ses propres devis numérisés en français et en anglais.
 
 ## Demarrage rapide
 
