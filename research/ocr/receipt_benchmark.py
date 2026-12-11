@@ -134,7 +134,19 @@ def prepare(output, offset, rows):
     save_json(output / "labels.json", manifest)
 
 
-def recognize(regions, backend, output):
+def cuda_lines(result, left_to_right):
+    if result.txts is None:
+        return []
+    if left_to_right and result.boxes is not None:
+        # Each benchmark crop contains one labeled receipt row. Small baseline
+        # differences between its columns should not reverse their reading order.
+        positioned = sorted(zip(result.boxes, result.txts, result.scores, strict=True),
+                            key=lambda row: min(point[0] for point in row[0]))
+        return [(text, score) for _, text, score in positioned]
+    return list(zip(result.txts, result.scores, strict=True))
+
+
+def recognize(regions, backend, output, region_layout="original", *, field_syntax_gate=False):
     from vericlaim import ocr
 
     engine = None
@@ -154,7 +166,7 @@ def recognize(regions, backend, output):
                     result = engine(np.asarray(image)[:, :, ::-1], use_cls=False)
                     if not ocr.uses_cuda(engine):
                         raise RuntimeError("OCR sessions switched away from CUDA")
-                    lines = list(zip(result.txts, result.scores, strict=True)) if result.txts is not None else []
+                    lines = cuda_lines(result, region_layout == "left-to-right")
                 else:
                     lines = ocr.recognize_cpu(image)
                 elapsed_ms = (perf_counter() - started) * 1000
@@ -163,9 +175,14 @@ def recognize(regions, backend, output):
                 accepted = True
             except ValueError:
                 accepted = False
-            rows[name] = {"text": " ".join(text for text, _ in lines), "accepted": accepted,
+            recognized = " ".join(text for text, _ in lines)
+            if field_syntax_gate and accepted:
+                dataset, _, field = Path(name).stem.split("-")
+                accepted = field_value(recognized, field, dataset) is not None
+            rows[name] = {"text": recognized, "accepted": accepted,
                           "latency_ms": elapsed_ms, "sha256": hashlib.sha256(data).hexdigest()}
-    save_json(output, {"backend": "rapidocr_cuda" if engine is not None else "tesseract_cpu", "rows": rows})
+    save_json(output, {"backend": "rapidocr_cuda" if engine is not None else "tesseract_cpu",
+                       "region_layout": region_layout, "field_syntax_gate": field_syntax_gate, "rows": rows})
 
 
 def distance(reference, observed):
@@ -210,7 +227,9 @@ def score(labels, predictions):
             counts["wer"] = counts["word_edits"] / counts["words"]
             counts["field_exact_rate"] = counts["field_exact"] / counts["regions"]
         groups["all"]["mean_region_ms"] = round(statistics.mean(latency[dataset]), 2)
-    return {"backend": prediction["backend"], "labels_sha256": hashlib.sha256(raw).hexdigest(),
+    return {"backend": prediction["backend"], "region_layout": prediction.get("region_layout", "original"),
+            "field_syntax_gate": prediction.get("field_syntax_gate", False),
+            "labels_sha256": hashlib.sha256(raw).hexdigest(),
             "sample": manifest["counts"], "scores": scores}
 
 
@@ -231,6 +250,8 @@ def main():
     recognize_cli.add_argument("--regions", type=Path, required=True)
     recognize_cli.add_argument("--out", type=Path, required=True)
     recognize_cli.add_argument("--backend", choices=("cpu", "gpu"), required=True)
+    recognize_cli.add_argument("--region-layout", choices=("original", "left-to-right"), default="original")
+    recognize_cli.add_argument("--field-syntax-gate", action="store_true")
     score_cli = commands.add_parser("score")
     score_cli.add_argument("--labels", type=Path, required=True)
     score_cli.add_argument("--predictions", type=Path, required=True)
@@ -239,7 +260,9 @@ def main():
     if args.action == "prepare":
         prepare(args.out, args.offset, args.rows)
     elif args.action == "recognize":
-        recognize(args.regions, args.backend, args.out)
+        if args.backend == "cpu" and args.region_layout != "original":
+            parser.error("Left-to-right region ordering requires GPU detection boxes.")
+        recognize(args.regions, args.backend, args.out, args.region_layout, field_syntax_gate=args.field_syntax_gate)
     else:
         save_json(args.out, score(args.labels, args.predictions))
 
