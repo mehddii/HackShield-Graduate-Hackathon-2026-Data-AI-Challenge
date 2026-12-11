@@ -2,25 +2,31 @@
 
 VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le systeme recoit un dossier de sinistre automobile et produit une decision traceable, un score de risque de fraude et un projet de lettre.
 
-Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
+La branche `BRANCH_1demi` contient le prototype, les tests, l'évaluateur figé et les sources Kaggle de l'équipe. Le [guide de reprise](docs/team-handoff.md) présente les résultats, les limites et les prochaines étapes. Le dépôt contient aussi le kit officiel.
 
 ## Prototype CPU de l'équipe 1demi
 
-Sous PowerShell, depuis ce dépôt et avec Python 3.11 ou supérieur :
+Sous PowerShell avec Python 3.11 et GitHub CLI, cloner la branche de l'équipe puis vérifier le prototype.
 
 ```powershell
-python -m pip install -r requirements.txt
+gh repo clone mehddii/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge --no-upstream -- --branch BRANCH_1demi
+Set-Location HackShield-Graduate-Hackathon-2026-Data-AI-Challenge
+python -m venv .venv
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pip install -r requirements.txt
 $env:PYTHONPATH = (Resolve-Path src).Path
-python -m pytest -q tests/unit
-python -m vericlaim run C:\chemin\vers\bundle.json --require-manifest
+& $py -m pytest -q tests/unit
+& $py autoresearch/start.py baseline
 ```
+
+Le résultat attendu est de 49 tests unitaires et 12/12 cas de développement exacts. Pour traiter un dossier existant, utiliser `& $py -m vericlaim run C:\chemin\vers\bundle.json --require-manifest`.
 
 Le fichier `bundle.json` contient les objets `claim`, `policy` et `manifest`. Le manifeste contient le même `claim_id` et les pièces avec `path`, `type`, `role`, `size_bytes` et `sha256`. Les chemins sont relatifs au dossier du dossier JSON. Les rôles pris en charge sont `repair_quote` et `damage_photo`. Le pipeline vérifie le type, la taille et l'empreinte avant d'extraire une pièce. Le contrat JSON se trouve dans `contracts/claim-manifest.schema.json`.
 
 Pour convertir une déclaration historique qui contient `claim.attachments`, conservez le nouveau JSON à côté de l'ancien. Le mode sans `--require-manifest` reste disponible pour les anciens appels et construit le même manifeste avant l'extraction.
 
 ```powershell
-python -m vericlaim manifest C:\chemin\vers\ancienne-declaration.json |
+& $py -m vericlaim manifest C:\chemin\vers\ancienne-declaration.json |
   Set-Content -Encoding UTF8 C:\chemin\vers\bundle.json
 ```
 
@@ -28,28 +34,9 @@ La sortie contient la décision, la lettre, l'EvidenceStore, les incidents par p
 
 Le classement des clauses calcule la similarité cosinus avec les embeddings Qwen3 pré-calculés des clauses et des contextes structurés du produit. L'index est lié par SHA-256 au texte du contrat embarqué. Le moteur peut classer les clauses sans réseau à l'exécution. Les règles de couverture évaluent toujours les clauses applicables, quelle que soit leur place dans le classement.
 
-La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. Le benchmark et le superviseur Windows résident à côté de ce dépôt dans le dossier `autoresearch` du workspace.
+La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. [Évaluateur et superviseur](autoresearch/README.md)
 
-Le pilote GPU VehiDE est reproductible avec la CLI Kaggle depuis le dépôt.
-
-```powershell
-kaggle kernels push -p research/kaggle --accelerator NvidiaTeslaT4 --timeout 600
-kaggle kernels status ibrahimtanjaoui/hackshield-vehide-gpu-pilot
-```
-
-Le pilote privé entraîne un petit modèle de localisation sur les images annotées de VehiDE. Il exporte les mesures IoU agrégées, avec une comparaison à un cadre de référence constant. Les règles de décision d'assurance utilisent uniquement les données et citations validées par la chaîne CPU.
-
-Le banc photo RF-DETR utilise 768 images d'entraînement, 128 de validation et 320 de test issues de VehiDE. Les groupes de prises de vue et les empreintes des fichiers sont disjoints entre les ensembles. Le script vérifie le SHA-256 du manifeste et ne prépare le dossier de test qu'après la sélection du checkpoint sur la validation. Le premier entraînement ajuste RF-DETR Large pendant trois époques sur un GPU Tesla T4.
-
-```powershell
-kaggle kernels push -p research/kaggle/freeze_photos --timeout 600
-kaggle kernels status ibrahimtanjaoui/hackshield-vehide-photo-freeze
-# Attendre le statut COMPLETE avant de lancer l'entraînement.
-kaggle kernels push -p research/kaggle/train_rfdetr --accelerator NvidiaTeslaT4 --timeout 2100
-kaggle kernels status ibrahimtanjaoui/hackshield-vehide-rfdetr-large
-```
-
-Le script d'entraînement utilise le manifeste correspondant à `research/kaggle/train_rfdetr/photo-freeze-summary.json`. Le résultat attendu fournit les métriques COCO du test et l'empreinte du checkpoint entraîné.
+Les quatre travaux Kaggle couvrent les embeddings de clauses Qwen3, le pilote VehiDE, le gel du jeu photo et l'entraînement RF-DETR Large. Le guide détaille la préparation des jobs privés sous le compte du coéquipier, les sources et les résultats du benchmark. [Guide Kaggle](research/kaggle/README.md)
 
 ## Demarrage rapide
 
@@ -111,6 +98,11 @@ contracts/               Contrats JSON de l'interface entre agents
 data/sample-claim/       Dossier synthetique de demonstration
 data/synthetic-dataset/  Cas, polices et contrat synthetiques
 data/vehide/             Instructions pour le dataset image principal
+src/vericlaim/           Pipeline CPU de traitement des dossiers
+tests/unit/              Tests du pipeline
+autoresearch/            Évaluateur figé, superviseur et prompts
+research/kaggle/         Sources des notebooks et préparation des jobs
+docs/team-handoff.md     Résultats et guide de reprise de l'équipe
 ```
 
 ## Services optionnels

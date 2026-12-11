@@ -1,0 +1,14 @@
+{
+  "id": "ibrahimtanjaoui/hackshield-qwen-clause-embeddings",
+  "title": "HackShield Qwen Clause Embeddings",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "dataset_sources": [],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": [],
+  "code_file": "build_clause_index.py"
+}

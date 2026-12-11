@@ -1,0 +1,49 @@
+{
+  "kit_commit": "0209b9e4236378977a51bbbd55dc120bc129a570",
+  "entry_point": "python -m vericlaim",
+  "split_method": "Independent handwritten dev groups; pinned public cases for acceptance only",
+  "development_groups": [
+    "independent-ordinary",
+    "independent-start",
+    "independent-end",
+    "independent-old",
+    "independent-no-date",
+    "independent-missing",
+    "independent-excluded",
+    "independent-conflict",
+    "independent-deductible",
+    "independent-fractional",
+    "independent-grouped-fr",
+    "independent-split-tax"
+  ],
+  "holdout": "Reviewer-owned final split pending",
+  "official_overlays": {
+    "CLM-SYN-001": {
+      "amount": "1550"
+    }
+  },
+  "regressions": [
+    "missing-quote",
+    "excluded-missing-quote",
+    "unreadable",
+    "unknown-vs-outside-period",
+    "invalid-citations",
+    "replay",
+    "blind"
+  ],
+  "scoring": "Exact decision, route, review flag and Decimal amount; material fact and source checks",
+  "promotion": "Six passing gates, fixed denominators, no regressing count, at least one improved count",
+  "sha256": {
+    "kit/contracts/evidence-store.schema.json": "c252d4614f893ea1b71175ae8aec88ee7716b9c899d1dab1c6a9e42198d6da10",
+    "kit/data/synthetic-dataset/claims.json": "abf0fbf41e38f6eba860abaaf157424973486b9ff0c406152d469b4ccfaeac28",
+    "kit/data/synthetic-dataset/policies.json": "4736d865aeca8514da997436f7613849780348d4d497a7ea11f43578da4efac1",
+    "kit/data/synthetic-dataset/expected-results.json": "ed787fa5ef29187e6369baffd7e64d05acc213adc229f1b7645e6ba4f864b7b6",
+    "kit/data/synthetic-dataset/contracts/auto-policy-synthetic.md": "b6cbb4cb10a143c7ccc60ef38c4979aba9ba069db5145b78f89c76cc9235aaed",
+    "kit/data/sample-claim/repair-estimate.txt": "92a028d4da969c13fe7f24b2880703983c80af3da35ef5ca4f0f78f84ccfa191",
+    "kit/data/sample-claim/damage-left-side.svg": "929b7e6954c199efb48750dcf1e7647bdae9b2548c187259484a5d45bfef484b",
+    "kit/data/sample-claim/damage-front-bumper.svg": "46500cb0fb12a3df9950b6c5018d4d2355692c7629b08d5dd7a2bf75b4ce3ed6",
+    "kit/data/sample-claim/damage-rear-view.svg": "14271d74bfdf7d23e06517d945bdf0752fc0b7167837067e8090cbe4ad017952",
+    "development.json": "f5b3b5aef2bdfbbbf3dbf2dafdfa796fb32a7602f5f1c5f01d69703be5a5a912",
+    "development-generator.py": "5b9d6b1936be9651cec748284c70ad2800a45922dad3aa95d9687eead7d7232a"
+  }
+}

@@ -1,0 +1,393 @@
+[
+  {
+    "group": "independent-ordinary",
+    "claim": {
+      "claim_id": "DEV-ordinary",
+      "incident": {
+        "date": "2025-05-10",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "800"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 800 EUR\nDate du devis: 2025-05-11\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "680"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "800",
+      "ev-form-date": "2025-05-10",
+      "ev-quote-amount": "800",
+      "ev-quote-date": "2025-05-11"
+    }
+  },
+  {
+    "group": "independent-start",
+    "claim": {
+      "claim_id": "DEV-start",
+      "incident": {
+        "date": "2025-03-01",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "900"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 900 EUR\nDate du devis: 2025-03-04\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "780"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "900",
+      "ev-form-date": "2025-03-01",
+      "ev-quote-amount": "900",
+      "ev-quote-date": "2025-03-04"
+    }
+  },
+  {
+    "group": "independent-end",
+    "claim": {
+      "claim_id": "DEV-end",
+      "incident": {
+        "date": "2025-10-31",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "760"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 760 EUR\nDate du devis: 2025-11-02\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "640"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "760",
+      "ev-form-date": "2025-10-31",
+      "ev-quote-amount": "760",
+      "ev-quote-date": "2025-11-02"
+    }
+  },
+  {
+    "group": "independent-old",
+    "claim": {
+      "claim_id": "DEV-old",
+      "incident": {
+        "date": "2025-02-28",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "500"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 500 EUR\nDate du devis: 2025-03-02\n",
+    "expected": {
+      "decision": "not_covered",
+      "route": "automatic",
+      "amount": null
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "500",
+      "ev-form-date": "2025-02-28",
+      "ev-quote-amount": "500",
+      "ev-quote-date": "2025-03-02"
+    }
+  },
+  {
+    "group": "independent-no-date",
+    "claim": {
+      "claim_id": "DEV-no-date",
+      "incident": {
+        "date": null,
+        "type": "collision"
+      },
+      "estimated_amount_eur": "700"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 700 EUR\nDate du devis: 2025-06-06\n",
+    "expected": {
+      "decision": "undetermined",
+      "route": "human_review",
+      "amount": null
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "700",
+      "ev-quote-amount": "700",
+      "ev-quote-date": "2025-06-06"
+    }
+  },
+  {
+    "group": "independent-missing",
+    "claim": {
+      "claim_id": "DEV-missing",
+      "incident": {
+        "date": "2025-06-03",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "600"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": null,
+    "expected": {
+      "decision": "undetermined",
+      "route": "human_review",
+      "amount": null
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "600",
+      "ev-form-date": "2025-06-03"
+    }
+  },
+  {
+    "group": "independent-excluded",
+    "claim": {
+      "claim_id": "DEV-excluded",
+      "incident": {
+        "date": "2025-07-07",
+        "type": "mechanical_failure"
+      },
+      "estimated_amount_eur": "610"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": null,
+    "expected": {
+      "decision": "not_covered",
+      "route": "automatic",
+      "amount": null
+    },
+    "facts": {
+      "ev-form-type": "mechanical_failure",
+      "ev-form-amount": "610",
+      "ev-form-date": "2025-07-07"
+    }
+  },
+  {
+    "group": "independent-conflict",
+    "claim": {
+      "claim_id": "DEV-conflict",
+      "incident": {
+        "date": "2025-08-05",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "2500"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 900 EUR\nDate du devis: 2025-08-02\n",
+    "expected": {
+      "decision": "undetermined",
+      "route": "fraud_review",
+      "amount": null
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "2500",
+      "ev-form-date": "2025-08-05",
+      "ev-quote-amount": "900",
+      "ev-quote-date": "2025-08-02"
+    }
+  },
+  {
+    "group": "independent-deductible",
+    "claim": {
+      "claim_id": "DEV-deductible",
+      "incident": {
+        "date": "2025-09-05",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "75"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 75 EUR\nDate du devis: 2025-09-06\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "0"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "75",
+      "ev-form-date": "2025-09-05",
+      "ev-quote-amount": "75",
+      "ev-quote-date": "2025-09-06"
+    }
+  },
+  {
+    "group": "independent-fractional",
+    "claim": {
+      "claim_id": "DEV-fractional",
+      "incident": {
+        "date": "2025-09-05",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "220.125"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 220.125 EUR\nDate du devis: 2025-09-07\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "100.13"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "220.125",
+      "ev-form-date": "2025-09-05",
+      "ev-quote-amount": "220.125",
+      "ev-quote-date": "2025-09-07"
+    }
+  },
+  {
+    "group": "independent-grouped-fr",
+    "claim": {
+      "claim_id": "DEV-grouped-fr",
+      "incident": {
+        "date": "2025-04-10",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "1234.56"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Montant total TTC: 1 234,56 EUR\nDate du devis: 2025-04-11\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "1114.56"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "1234.56",
+      "ev-form-date": "2025-04-10",
+      "ev-quote-amount": "1234.56",
+      "ev-quote-date": "2025-04-11"
+    }
+  },
+  {
+    "group": "independent-split-tax",
+    "claim": {
+      "claim_id": "DEV-split-tax",
+      "incident": {
+        "date": "2025-07-03",
+        "type": "collision"
+      },
+      "estimated_amount_eur": "480"
+    },
+    "policy": {
+      "policy_id": "DEV-AUTO",
+      "effective_from": "2025-03-01",
+      "effective_to": "2025-10-31",
+      "coverage": [
+        "collision_damage"
+      ],
+      "deductible_eur": "120"
+    },
+    "quote": "Total HT: 400 EUR\nTVA: 80 EUR\nTotal TTC: 480 EUR\nDate du devis: 2025-07-05\n",
+    "expected": {
+      "decision": "covered",
+      "route": "automatic",
+      "amount": "360"
+    },
+    "facts": {
+      "ev-form-type": "collision",
+      "ev-form-amount": "480",
+      "ev-form-date": "2025-07-03",
+      "ev-quote-amount": "480",
+      "ev-quote-date": "2025-07-05"
+    }
+  }
+]

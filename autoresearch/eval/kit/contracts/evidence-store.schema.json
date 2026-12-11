@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VeriClaim EvidenceStore",
+  "type": "object",
+  "required": ["claim_id", "domain", "evidences", "fraud", "consistency"],
+  "properties": {
+    "claim_id": { "type": "string" },
+    "domain": { "type": "string", "enum": ["auto"] },
+    "evidences": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["evidence_id", "source_type", "claim", "confidence"],
+        "properties": {
+          "evidence_id": { "type": "string", "pattern": "^ev-[a-z0-9-]+$" },
+          "source_type": { "type": "string", "enum": ["form", "image", "pdf", "audio", "contract"] },
+          "source_ref": { "type": "string" },
+          "claim": { "type": "string" },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "attributes": { "type": "object" }
+        }
+      }
+    },
+    "fraud": {
+      "type": "object",
+      "required": ["score", "signals"],
+      "properties": {
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "signals": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "consistency": {
+      "type": "object",
+      "required": ["status", "issues"],
+      "properties": {
+        "status": { "type": "string", "enum": ["consistent", "ambiguous", "inconsistent"] },
+        "issues": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

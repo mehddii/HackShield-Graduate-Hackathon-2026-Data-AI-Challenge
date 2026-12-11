@@ -1,0 +1,13 @@
+# HackShield Base implementation
+
+Read the current team architecture, the approved research report and feature registry, and the pinned public-kit schema and fixtures. Use the repository's existing entry points and packaging. The evaluator and its frozen data live outside this repository. An evaluator maintainer must freeze the official fixture revision and outputs, development cases and a separate human-only holdout before tuning either rules or models.
+
+Implement one CPU-only, deterministic vertical slice:
+
+1. Validate the manifest and input schema and preserve file roles and SHA-256 provenance. Parse JSON and text-readable repair-quote PDFs through independent specialists. Exercise public SVG input paths where official cases include them. Keep raw uploads out of the arbiter and handle explicit low quality, invalid input and extraction failure according to the actual contract. Do not claim OCR for scanned PDFs.
+2. Validate and merge the exact `contracts/evidence-store.schema.json` with stable IDs and typed provenance. Preserve missing or ambiguous facts rather than dropping their state. Type comparisons by incident, vehicle, quote revision, units and currency.
+3. Match complete applicable policy clauses C-01 through C-05. Apply supported exclusion precedence, positive coverage including the date window, and then material payout and supporting evidence checks. Use Decimal for deductible, cap and rounding. Verify the suspected C-02 precedence on CLM-SYN-004 against its official fixture, including the missing-quote case. Follow the kit whenever it differs from the proposal. Emit evidence-linked fraud flags as review signals and use the actual official routes.
+4. Let the blind arbiter consume only validated EvidenceStore. The release gate checks claim ownership, clause/version applicability, and support for material reasons. Reject invalid drafts according to the official `citation_invalid` contract. Render letters deterministically from the released decision.
+5. Add fast unit tests for individual parsers and checks. With the evaluator maintainer, run the four official pinned cases and the frozen checks for missing quote, C-02 plus missing quote, out-of-period versus missing date, unreadable input, unsupported citations, arbiter isolation and stable replay. Track exact decision/route/amount, field recovery, review and citation counts.
+
+Write the local run command and assumptions. Produce evidence of a passing baseline, or name the exact missing input or mismatch. Do not start the continuous supervisor until all release gates pass. Skip hosted models, remote computation, OCR, audio and real-photo scoring in this baseline. Do not hardcode fixture identifiers or expected outputs in application code.

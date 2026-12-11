@@ -1,0 +1,2 @@
+# These inputs are hashed as raw bytes by the frozen evaluator.
+autoresearch/eval/** -text whitespace=cr-at-eol
