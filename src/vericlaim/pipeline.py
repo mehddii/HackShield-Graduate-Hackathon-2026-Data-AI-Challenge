@@ -33,8 +33,11 @@ QUOTE_TOTAL = re.compile(
     r"[ \t]*\((?:vat|tax)[ \t]+(?:incl\.?|included)\))?)"
     r"[ \t]*:[ \t]*" + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
 )
+QUOTE_BALANCE = re.compile(
+    r"^[ \t]*(?:amount due|balance payable)[ \t]*:[ \t]*" + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
+)
 QUOTE_NET = re.compile(
-    r"^[ \t]*(?:total ht|net total|subtotal before tax)[ \t]*:[ \t]*"
+    r"^[ \t]*(?:total ht|net(?: total)?|subtotal(?: before tax)?)[ \t]*:[ \t]*"
     + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
 )
 QUOTE_TAX = re.compile(
@@ -219,6 +222,7 @@ def parse_quote(data, suffix):
         raise ValueError("Unsupported quote or image extension")
     extractors = (
         ("amount", QUOTE_TOTAL, quote_money), ("date", QUOTE_DATE, iso),
+        ("balance", QUOTE_BALANCE, quote_money),
         ("net", QUOTE_NET, quote_money), ("tax", QUOTE_TAX, quote_money),
         ("vehicle", QUOTE_VEHICLE, str.upper), ("zone", QUOTE_ZONE, exclusive_damage_zone),
         ("claim", QUOTE_CLAIM, str.upper),
@@ -238,6 +242,13 @@ def parse_quote(data, suffix):
                 value = normalize(match.group(1))
                 if value is not None:
                     fields[key][str(value)] = page
+    # A balance can reflect payments already made. Use it only as a fallback when
+    # a single net amount and tax independently confirm the full repair total.
+    balances = fields.pop("balance")
+    if not fields["amount"] and all(len(values) == 1 for values in (balances, fields["net"], fields["tax"])):
+        balance, net, tax = (Decimal(next(iter(values))) for values in (balances, fields["net"], fields["tax"]))
+        if balance == net + tax:
+            fields["amount"] = balances
     if not fields["amount"] and not fields["date"]:
         raise ValueError("No usable embedded quote fields")
     result = {key: (next(iter(values.items())) if len(values) == 1 else None)

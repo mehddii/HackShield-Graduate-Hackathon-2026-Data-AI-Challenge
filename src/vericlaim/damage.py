@@ -13,7 +13,9 @@ PARTS = re.compile(r"\b(?:" + "|".join(
         ("mirror", r"mirrors?(?: glass)?|retroviseurs?"),
         ("bumper", r"bumpers?|pare[ -]chocs"),
         ("hood", r"hoods?|bonnet|capot"),
-        ("trunk", r"trunk(?: lid)?|boot(?: lid)?|coffre|hayon"),
+        ("trunk", r"trunk(?: lid)?|boot(?: lid)?|tailgates?|hatchbacks?|liftgates?|coffre|hayon"),
+        ("rocker_panel", r"rocker panels?|side sills?|sills?|bas de caisse"),
+        ("side_window", r"side windows?|door glass|quarter glass|vitres?(?: laterales?)?"),
         ("roof", r"roof|toit"),
         ("fender", r"fenders?|wings?|ailes?"),
         ("door", r"doors?|portes?"),
@@ -24,11 +26,14 @@ PARTS = re.compile(r"\b(?:" + "|".join(
 CLAUSES = re.compile(
     r"[.!?;,\n]|\b(?:but|whereas|while|mais|tandis que)\s+|\b(?:and|et)\s+(?=no\b|aucun[e]?\b|sans\b)"
 )
-MODIFIER = r"left|right|front|rear|driver[ -]side|passenger[ -]side|gauche|droite?|avant|arriere"
+MODIFIER = (r"(?:left|right)(?:[ -]+side)?|front|rear|(?:driver|passenger)(?:'s)?[ -]+side|"
+            r"cote[ -]+(?:conducteur|passager)|gauche|droite?|avant|arriere")
 BEFORE = re.compile(rf"\b((?:(?:{MODIFIER})(?:[ -]+|$)){{1,2}})$")
 AFTER = re.compile(rf"^[ -]+((?:{MODIFIER})(?:[ -]+(?:{MODIFIER}))?)\b")
 SIDES = {"gauche": "left", "droite": "right", "droit": "right", "avant": "front", "arriere": "rear",
-         "driver side": "driver-side", "passenger side": "passenger-side"}
+         "cote conducteur": "driver-side", "cote passager": "passenger-side"}
+VEHICLE_SIDES = {"left", "right"}
+SEATING_SIDES = {"driver-side", "passenger-side"}
 NEGATIVE = re.compile(r"\b(?:intact(?:e?s?)|undamaged|unaffected|untouched|no (?:visible )?damage|"
                       r"(?:not|never) damaged|without damage|aucun[e]? (?:dommage|degat)s?|"
                       r"sans (?:dommage|degat)s?|pas (?:de )?(?:dommage|degat)s?|indemnes?)\b")
@@ -36,8 +41,8 @@ DAMAGE = re.compile(r"\b(?:damag\w*|dents?|dented|crack\w*|scratch\w*|broken|ben
                     r"impact(?:ed)?|chipped|hail|heurt\w*|endommag\w*|fissur\w*|bossel\w*|"
                     r"caboss\w*|enfonc\w*|cass\w*|ray\w*|degats?|dommages?)\b")
 EXCLUSIVE = re.compile(r"\b(?:only|confined to|limited to|restricted to|exclusively|uniquement|seulement|"
-                       r"limit(?:e|ee|es|ees) (?:au|a la|a l'|aux))\b")
-REPAIR = re.compile(r"\b(?:replac\w*|repair\w*|repaint\w*|paint\w*|fit(?:ting)?|straighten\w*|"
+                       r"seul(?:e|s|es)? (?:le |la |les |l')|limit(?:e|ee|es|ees) (?:au|a la|a l'|aux))\b")
+REPAIR = re.compile(r"\b(?:replac\w*|renew\w*|repair\w*|repaint\w*|paint\w*|fit(?:ting)?|straighten\w*|"
                     r"refinish\w*|remplac\w*|repar\w*|repeind\w*|redress\w*|peint\w*)\b")
 NON_REPAIR = re.compile(r"\b(?:no (?:need to |work on )?|not |do not |without |"
                         r"ne pas |sans )(?:(?:\w+)[ -]+){0,2}(?:" + REPAIR.pattern + r")")
@@ -56,9 +61,11 @@ def parts(clause):
         before = BEFORE.search(clause[:match.start()])
         after = AFTER.match(clause[match.end():])
         modifiers = " ".join(item.group(1).strip() for item in (before, after) if item)
-        modifiers = re.sub(r"\b(driver|passenger) side\b", r"\1-side", modifiers)
+        modifiers = re.sub(r"\b(left|right)[ -]+side\b", r"\1", modifiers)
+        modifiers = re.sub(r"\b(driver|passenger)(?:'s)?[ -]+side\b", r"\1-side", modifiers)
+        modifiers = re.sub(r"\bcote[ -]+(conducteur|passager)\b", lambda side: SIDES[f"cote {side[1]}"], modifiers)
         modifiers = {SIDES.get(item, item) for item in modifiers.split()}
-        lateral = modifiers & {"left", "right", "driver-side", "passenger-side"}
+        lateral = modifiers & (VEHICLE_SIDES | SEATING_SIDES)
         longitudinal = modifiers & {"front", "rear"}
         yield [match.lastgroup, next(iter(lateral)) if len(lateral) == 1 else "",
                next(iter(longitudinal)) if len(longitudinal) == 1 else ""]
@@ -104,11 +111,15 @@ def quote_repairs(text):
     return found
 
 
-def compatible(first, second):
+def part_relation(first, second):
     if first[0] != second[0]:
-        return False
-    opposites = ({"left", "right"}, {"driver-side", "passenger-side"}, {"front", "rear"})
-    return all({left, right} not in opposites for left, right in zip(first[1:], second[1:]))
+        return "different"
+    lateral = {first[1], second[1]}
+    if lateral & VEHICLE_SIDES and lateral & SEATING_SIDES:
+        return "unresolved"
+    if lateral in (VEHICLE_SIDES, SEATING_SIDES) or {first[2], second[2]} == {"front", "rear"}:
+        return "different"
+    return "compatible"
 
 
 def compare_damage(declared, quoted):
@@ -116,11 +127,18 @@ def compare_damage(declared, quoted):
     uncertain = False
     for repair in quoted:
         for part in declared["undamaged"]:
-            if compatible(repair, part):
-                if all(not value or value == actual for value, actual in zip(part[1:], repair[1:])):
+            relation = part_relation(repair, part)
+            if relation != "different":
+                if relation == "compatible" and all(
+                    not value or value == actual for value, actual in zip(part[1:], repair[1:])
+                ):
                     return "contradiction"
                 uncertain = True
-    matches = [any(compatible(repair, part) for part in declared["damaged"]) for repair in quoted]
+    matches = []
+    for repair in quoted:
+        relations = {part_relation(repair, part) for part in declared["damaged"]}
+        uncertain |= "unresolved" in relations
+        matches.append("compatible" in relations)
     if uncertain:
         return "unverified"
     if not declared["damaged"] or all(matches):

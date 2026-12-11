@@ -6,6 +6,7 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
+from vericlaim.damage import quote_repairs
 from vericlaim.pipeline import contract_sections, parse_quote, prepare_bundle, process, release
 from vericlaim.ranking import rank_clauses
 from vericlaim.stages import StageWorker
@@ -190,6 +191,38 @@ def test_supersession_requires_an_exact_reference_link(tmp_path, older_reference
      "Straighten the right door.", "human_review"),
     ("The left mirror was intact.",
      "Replace mirror glass.", "human_review"),
+    ("The right mirror was intact.",
+     "Replace right side mirror.", "fraud_review"),
+    ("The right mirror was intact.",
+     "Replace right-side mirror.", "fraud_review"),
+    ("The right mirror was intact.",
+     "Replace left-side mirror.", "automatic"),
+    ("The driver's side mirror was damaged.",
+     "Replace right mirror.", "human_review"),
+    ("Damage was confined to the driver's side mirror.",
+     "Replace right mirror.", "human_review"),
+    ("The driver's side mirror was intact.",
+     "Replace right mirror.", "human_review"),
+    ("Mirrors intact.",
+     "Replace passenger-side mirror.", "fraud_review"),
+    ("The passenger-side mirror was damaged.",
+     "Replace left mirror.", "human_review"),
+    ("The left mirror was damaged.",
+     "Replace passenger-side mirror.", "human_review"),
+    ("The driver's side mirror was damaged.",
+     "Replace driver-side mirror.", "automatic"),
+    ("Rétroviseur côté conducteur intact.",
+     "Remplacer le rétroviseur côté conducteur.", "fraud_review"),
+    ("Rétroviseur côté passager intact.",
+     "Replace passenger-side mirror.", "fraud_review"),
+    ("Seul le bas de caisse gauche est rayé.",
+     "Remplacer le hayon.", "fraud_review"),
+    ("Tailgate dented.",
+     "Remplacer le hayon.", "automatic"),
+    ("Damage was confined to the driver's side fender.",
+     "Renew the rear bumper cover.", "fraud_review"),
+    ("Seule l'aile gauche est cabossée.",
+     "Remplacer la calandre.", "fraud_review"),
     ("Windshield intact. Hood dented.",
      "Inspect windshield and straighten hood. No need to replace windshield.", "automatic"),
     ("Hood dented and windshield intact.",
@@ -205,6 +238,26 @@ def test_repair_items_are_compared_with_the_claim_description(tmp_path, descript
         assert {"ev-form-damage", "ev-quote-damage-1"}.issubset(decision["citations"])
 
 
+@pytest.mark.parametrize("name, expected", [
+    ("tailgate", ["trunk", "", ""]),
+    ("hatchback", ["trunk", "", ""]),
+    ("liftgate", ["trunk", "", ""]),
+    ("rocker panel", ["rocker_panel", "", ""]),
+    ("left side sill", ["rocker_panel", "left", ""]),
+    ("right sill", ["rocker_panel", "right", ""]),
+    ("bas de caisse gauche", ["rocker_panel", "left", ""]),
+    ("side window", ["side_window", "", ""]),
+    ("door glass", ["side_window", "", ""]),
+    ("quarter glass", ["side_window", "", ""]),
+    ("vitre", ["side_window", "", ""]),
+    ("vitre latérale côté passager", ["side_window", "passenger-side", ""]),
+    ("rear window", ["rear_window", "", ""]),
+    ("passenger-side mirror glass", ["mirror", "passenger-side", ""]),
+])
+def test_quote_body_part_aliases(name, expected):
+    assert quote_repairs(f"Replace {name}.") == [expected]
+
+
 def test_grand_total_with_vat_qualifier_and_estimate_date(tmp_path):
     claim = claim_with_quotes(
         tmp_path, "Previous grand total: 690 EUR\nTotal HT: 650.25 EUR\nTVA: 150 EUR\n"
@@ -213,6 +266,22 @@ def test_grand_total_with_vat_qualifier_and_estimate_date(tmp_path):
     decision = process(claim, tmp_path)["decision"]
     assert decision["route"] == "automatic"
     assert decision["eligible_amount_eur"] == "680.25"
+
+
+@pytest.mark.parametrize("lines, route, payout", [
+    ("Amount Due: 800.25 EUR\nNet: 700 EUR\nVAT: 100.25 EUR\n", "automatic", "680.25"),
+    ("Balance Payable: 800.25 EUR\nVAT: 100.25 EUR\nSubtotal: 700 EUR\n", "automatic", "680.25"),
+    ("Balance Payable: 500.25 EUR\nGrand Total: 800.25 EUR\nDeposit Paid: 300 EUR\n",
+     "automatic", "680.25"),
+    ("Balance Payable: 800.25 EUR\n", "human_review", None),
+    ("Balance Payable: 800.25 EUR\nSubtotal: 600 EUR\nVAT: 100.25 EUR\n", "human_review", None),
+    ("Grand Total: 800.25 EUR\nNet: 700 EUR\nVAT: 200.25 EUR\n", "fraud_review", None),
+])
+def test_quote_balances_require_corroboration_and_never_override_the_gross(tmp_path, lines, route, payout):
+    claim = claim_with_quotes(tmp_path, lines + "Estimate date: 2025-03-02\n")
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == route
+    assert decision["eligible_amount_eur"] == payout
 
 
 def test_complete_revision_chain_uses_current_quote_and_cites_history(tmp_path):
