@@ -1,0 +1,19 @@
+{
+  "claim_id": "CLM-SYN-001",
+  "decision": "covered",
+  "route": "automatic",
+  "fraud_score": 0.12,
+  "fraud_signals": [],
+  "eligible_amount_eur": "1550.00",
+  "citations": [
+    "ev-form-type",
+    "ev-form-date",
+    "ev-policy",
+    "ev-quote-amount",
+    "C-01",
+    "C-05"
+  ],
+  "confidence": 1,
+  "needs_human_review": false,
+  "explanation": "covered_collision"
+}

@@ -1,0 +1,164 @@
+\section{Research and business findings}
+A reviewer must establish which policy governs, what the garage quoted, whether the sources describe the same incident, and what justifies the decision. The organizer prioritizes a complete, measurable workflow with evidence traceability \cite{kit}. We studied failures in that order, starting with cases that could incorrectly release a payout.
+
+Our original CPU baseline passed the four official cases but matched only \textbf{15/24 fresh synthetic scenarios}. Three wrong automatic approvals exposed missing checks for tax arithmetic, vehicle identity and damage location. Six borderline cases were sent to review unnecessarily, including quote layouts and revisions that the parser missed. The subsequent replay reached \textbf{24/24} on those same cases. A second replay improved from \textbf{33/36 to 36/36}. The separate 32-case team-authored challenge reached \textbf{31/32}, with one mirror-side phrasing miss routed to ordinary review without payment \cite{team}. A replay measures recovered behavior. The separate challenge tests broader coverage within a synthetic distribution.
+
+\begin{table}[H]
+\centering\caption{Data observations and resulting decisions.}
+\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{.31\linewidth}p{.60\linewidth}}
+\rowcolor{Tint}\textbf{Observation} & \textbf{Business and engineering implication}\\
+Missing, stale and net-of-tax estimates & Request the missing document. Compare amounts on the same tax basis and revision, retain the prior quote as evidence, and check net plus tax against gross when present.\\
+Contradictory damage descriptions & Normalize parts and zones in English and French. Mixed driver-side and left/right references stay unresolved without steering context. Material contradictions get fraud review.\\
+One estimate reused across three official cases & Reuse reflects fixture construction. Use checksums and claim ownership for provenance and exclude filenames and IDs as fraud predictors.\\
+Official SVG captions expose the damage answer & Use SVGs for integrity and readability testing. Measure visual recognition on real images with grouped splits and ignore captions in adjudication.\\
+A retrieved clause may be inapplicable & Rank complete clauses to aid inspection. Apply dates, coverage, exclusions and deductible rules explicitly before verifying the citations.\\
+\end{tabular}
+\end{table}
+
+\section{Datasets and exploratory analysis}
+\begin{table}[H]
+\centering\caption{Datasets, split design and actual use.}
+\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{p{.25\linewidth}p{.28\linewidth}p{.38\linewidth}}
+\rowcolor{Tint}\textbf{Source} & \textbf{Coverage} & \textbf{Use}\\
+Organizer synthetic kit \cite{kit} & Four cases, four policies, five clauses; separate sample bundle with three SVGs. & Acceptance, integration and dashboard demonstration. Expected outputs stay in the evaluator.\\
+Team synthetic protocols & 12 frozen development cases and 55 facts; separate 28-case targeted stress pack. & Exact decisions, review routes, payout, extraction, perturbations and release controls.\\
+VehiDE \cite{vehide} & Source lists 13,945 photos and over 32,000 annotations. Frozen subset totals 1,216 photos and 3,206 boxes. & GPU localization research and label EDA. Images and model weights are excluded from Git.\\
+SROIE and CORD \cite{sroie,cord} & First comparison covered 61 receipt fields. CORD follow-up used 27 new regions. & OCR field recovery and accepted-wrong measurement on receipt crops.\\
+Synthetic EN/FR image-only PDFs & Known garage quote dates, EUR amounts and tax, including two-column designs. & Integrated CPU and Tesla T4 validation.\\
+\end{tabular}
+\end{table}
+\fig{.96}{vehide-eda.pdf}{VehiDE split profile. Paint scratches account for 1,335/3,206 boxes (41.6\%), so aggregate quality can conceal errors in minority damage categories.}
+The grouped split contains 768/128/320 train, validation and test images. It excludes 63 pilot validation groups. Bounding-box localization alone cannot establish claim ownership, event consistency or a payable amount. Only pre-decision values and typed comparisons are used in claim routing. The feature registry excludes labels, post-decision outcomes and caption answers.
+\fig{.69}{claims-eda.pdf}{The official cases were selected to cover distinct outcomes. Their review mix is a property of the fixture design.}
+
+\clearpage
+\section{Implemented architecture and traceability}
+\fig{1}{architecture.pdf}{Implemented claim path with technology and role tiles. The evidence-only decision boundary prevents raw uploads from entering the arbiter input.}
+\begin{enumerate}
+\item \textbf{Intake and validation.} Next.js collects a bundle or builds one from the claim form. FastAPI checks file roles, type, size, SHA-256 and claim ownership. Uploaded files are staged per request.
+\item \textbf{Parallel specialists.} Python runs form, quote and SVG checks concurrently where present. pypdf reads embedded text. PDFium renders scanned pages for RapidOCR/ONNX CUDA with Tesseract CPU fallback. Evidence carries page locators, confidence and OCR backend metadata.
+\item \textbf{Audit and policy.} The EvidenceStore preserves stable identifiers, facts and structured audit results. Qwen3-Embedding-0.6B ranks the five full clauses with an offline digest-bound index. Coverage is checked against applicable rules in code.
+\item \textbf{Blind decision and release.} An isolated process gets the EvidenceStore. The citation validator checks ownership, clause version and expected decision before releasing a structured result and templated approval, decline or review letter.
+\end{enumerate}
+\begin{equation}
+\mathrm{Payout}=\max(0,\ \min(\mathrm{gross\ quote},\mathrm{cap})-\mathrm{deductible}).
+\end{equation}
+\noindent Decimal arithmetic handles the payout, with the quote itself used as the limit for an uncapped policy. The risk score is $0.12$ with zero signals and $\min(0.95,0.65+0.10k)$ with $k>0$ material contradiction signals. Routing applies evidence completeness, policy precedence and the signals themselves. The score prioritizes review and does not represent a probability of fraud.
+
+\clearpage
+\section{Requirements and submission scope}
+\begin{table}[H]
+\centering\caption{Evidence against the organizer's 100-point rubric.}
+\small\renewcommand{\arraystretch}{1.22}
+\begin{tabular}{p{.24\linewidth}p{.43\linewidth}p{.24\linewidth}}
+\rowcolor{Tint}\textbf{Criterion} & \textbf{Delivered behavior} & \textbf{Verification}\\
+Prototype and completeness (25) & Strict intake, payout, structured review, draft letters and dashboard. & 4/4 official cases plus missing/unreadable-file demonstrations.\\
+Multimodality (20) & Form JSON, quote text/PDF, image-only OCR and SVG integrity; policy clauses joined into evidence. & EN/FR scan tests on CPU and Tesla T4.\\
+Fraud and decision (15) & Evidence-based contradiction rules and three routing outcomes with Decimal payout. & 8 TP, 0 FP, 10 TN and 0 FN on labeled stress cases.\\
+Evaluation (15) & Frozen protocols, exact output and field checks, latency and error counts. & 12/12 development, 28/28 stress.\\
+Traceability (10) & EvidenceStore IDs, source locators, applicable clauses and isolated arbiter. & 0/133 invalid citations; fake citation rejected.\\
+Code and documentation (10) & Local setup, schemas, lockfiles, experiment scripts and explicit failures. & 106 Python tests, frontend production build and browser smoke tests.\\
+Presentation (5) & New claim, reviewer evidence viewer, degradation rerun, metrics and downloads. & Actual browser captures in Section \ref{demo}.\\
+\end{tabular}
+\end{table}
+
+\paragraph{Non-functional requirements.}
+Code controls step ordering, deadlines and a second attempt for operational failures. Intake flags \texttt{invalid\_input} or a \texttt{missing\_attachment}. Extraction flags \texttt{low\_quality} or \texttt{extraction\_failed}.
+The release step rejects \texttt{citation\_invalid}. Stage states and attempt counters surface in Cerno. Manifest, corpus and protocol digests support reproducibility. Tests replay arbitration after removing raw files and source references. The released result is recalculated and cross-checked against its letter.
+
+\paragraph{Changes to the starter.}
+The team added claim execution, strict intake, an offline policy embedding index, audit and blind release, OCR, FastAPI, the Next.js Cerno console, frozen evaluation and Kaggle experiments. No hosted inference call is required. Current scope includes session-local review and downloads. Persistent human overrides, authentication, audio and live real-photo inference remain outside the submission.
+
+\clearpage
+\section{Model research and OCR benchmarks}
+A Tesla T4 pilot with 192 training and 64 validation images reached mean IoU 0.264 versus 0.239 for a constant box. Eleven of 64 predictions achieved IoU at least 0.50. RF-DETR Large then trained for three epochs on one T4 at 448 pixels with batch size 2 and eight accumulation steps. The validation-selected checkpoint reached \textbf{10.49\% mAP@0.50:0.95}, 15.06\% mAP@0.50 and 41.34\% mean average recall on the frozen 320-photo test split \cite{team,vehide}. This localization baseline was kept out of claim decisions.
+
+The first receipt-crop comparison found Tesseract CPU versus RapidOCR CUDA exact recovery of 22/32 versus 27/32 (SROIE) and 4/29 versus 11/29 (CORD). In that first CORD run, GPU OCR accepted 11 wrong values versus zero on CPU. We measured safe rejection separately from coverage.
+\fig{.91}{ocr-ab.pdf}{On 27 new CORD regions, left-to-right reading and syntax rejection together improved exact recovery from 9 to 16 and removed 11 accepted-wrong fields. Eleven fields were rejected in the updated run.}
+In the actual claim path, same-row label/value association recovered two synthetic EN/FR scans that previously failed extraction. CPU Tesseract and GPU RapidOCR both produced EUR 835 from the EUR 960 quote and EUR 125 deductible. The receipt proxy and these synthetic scans do not provide an accuracy estimate for real garage documents.
+
+\clearpage
+\section{Evaluation protocol and results}
+\begin{table}[H]
+\centering\caption{Results for candidate \texttt{9f142a4}.}
+\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{p{.29\linewidth}p{.20\linewidth}p{.42\linewidth}}
+\rowcolor{Tint}\textbf{Protocol} & \textbf{Result} & \textbf{Scope}\\
+Official acceptance & 4/4 exact & All four expected outcomes and required clauses.\\
+Frozen development & 12/12 exact & 55/55 material facts. All six release gates passed.\\
+Targeted synthetic stress & 28/28 exact & 21/21 facts, 10/10 exact payouts, 28/28 required-clause matches.\\
+Unit and integration & 106 passed & Includes OCR, policy, evidence, intake and FastAPI.\\
+\end{tabular}
+\end{table}
+\fig{.83}{stress-outcomes.pdf}{Stress-run decisions, average and p95 cold CLI latency, and fraud-review confusion matrix. The matrix uses 18 binary-labeled cases.}
+Exact outcomes compare decision, route, review flag and applicable amount. Decision and route each matched 28/28. Automatic outcome precision was 10/10, including exclusions. Both review precision and recall were 18/18, with a \textbf{64.3\% combined review rate}. Fraud-review precision, recall and F1 were each 1.00 on the 18 labeled cases. The earlier challenge sweep had false positives on a preliminary estimate explicitly replaced by a final one and on an explained net/gross comparison. Vehicle and damage mismatches were false negatives. Those errors informed the revision and typed comparison rules. The targeted results cannot estimate real fraud prevalence or error rates.
+
+Every one of 133 cited IDs resolved; there were no schema failures, no stage timeouts and no decisions without valid citations. Required-clause match is a labeled correctness check, separate from semantic faithfulness in novel cases. The stress controls reproduced blind arbitration after deleting uploads and source references, and rejected a fabricated citation. The four official risk scores were 0.12, 0.12, 0.85 and 0.12. The missing-quote case correctly went to ordinary review despite low fraud risk.
+
+\paragraph{Latency and cost.}
+Cold CLI wall time on a local Intel i5-1135G7 was 585 ms mean and 698 ms p95 over 28 cases. The evaluator uses the nearest-rank p95 and includes subprocess startup. External API cost was \$0 per case. At an illustrative \$0.10 per machine-hour, 0.585 seconds implies about \$0.000016 compute per claim. A machine tariff, sustained concurrency, per-agent latency and production OCR failure rate were not measured.
+
+\paragraph{Next validation.}
+Use an evaluator-controlled holdout with independently labeled garage scans and stratified photo tests. Track incorrect accepted values and wrong payouts alongside review load. Add persistent reviewer decisions and role-based access.
+
+\clearpage
+\section{Product demonstration}\label{demo}
+The screenshots were captured from Cerno against the running FastAPI backend. The browser uploaded each pinned official fixture with a strict manifest and checked the route, amount and clause before capture.
+\shot{CLM-SYN-001.png}{CLM-SYN-001 · Covered}{EUR 1,850 less a EUR 300 deductible gives EUR 1,550. Automatic route, score 0.12, C-01 and C-05.}
+\shot{CLM-SYN-002.png}{CLM-SYN-002 · Human review}{Required quote missing; payout blank and C-03 cited.}
+\clearpage
+\shot{CLM-SYN-003.png}{CLM-SYN-003 · Fraud review}{The quote predates the incident and the amount differs from the declaration. Score 0.85, C-01 and C-04, no payout.}
+\shot{CLM-SYN-004.png}{CLM-SYN-004 · Decline}{Mechanical failure is excluded under C-02. Automatic decline, no payout.}
+\clearpage
+\shot{missing-upload.png}{Removed estimate}{The manifest still lists the missing file. The dashboard shows \texttt{missing\_attachment}; review and diagnostics are available.}
+\shot{broken-quote.png}{Unreadable PDF}{The bytes match the manifest but cannot be parsed. Agent PDF returns \texttt{extraction\_failed}; the claim goes to review.}
+The frozen protocol also verifies an altered date, a fabricated evidence ID, wrong-claim evidence and arbiter replay without uploaded files.
+\clearpage
+\shot{demo-ocr.png}{Scanned PDF sample}{The sample runs actual OCR and returns EUR 835. The reviewer can select the quote amount, inspect the backend or open the cited PDF page.}
+\shot{demo-evaluation.png}{Evaluation}{The Overview reads measured metrics from the imported JSON report. Case-level reports also populate Cases and Perturbations.}
+The queue supports search and filters. Reviewers can inspect contract citations, download the decision and letter, or rerun without the estimate and compare both outcomes.
+
+\clearpage
+\section{How to run the submission}
+\begin{minipage}[t]{.52\linewidth}
+\vspace{0pt}
+\textbf{Demo walkthrough}
+\begin{enumerate}
+\item Enter a New claim or upload an existing bundle and its supporting files.
+\item Run the scanned PDF sample and open an evidence ID in the source panel.
+\item Show the decision, required clause, stage status and letter.
+\item Remove the estimate, rerun and show the review outcome.
+\item Import a JSON evaluator report and walk through the measured results.
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[t]{.43\linewidth}
+\vspace{0pt}
+\centering
+\includegraphics[height=.25\textheight,width=\linewidth,keepaspectratio]{demo-intake.png}\par
+\small Cerno builds the manifest from the form.
+\end{minipage}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+# From the branch root, in a Python environment
+python -m pip install -r requirements.txt
+PYTHONPATH=src python -m pytest -q tests/unit
+python autoresearch/eval/evaluate.py --candidate . --suite development --out /tmp/evaluation.json
+PYTHONPATH=src python -m uvicorn vericlaim.api:app --host 127.0.0.1 --port 8000
+# In another terminal
+cd dashboard
+npm ci
+npm run dev
+\end{lstlisting}
+Open \url{http://localhost:3000}. Install Tesseract with English and French language data for CPU OCR, or use the optional CUDA setup in the fork. The aggregate verification JSON files accompany this report. The private stress case pack and detailed rows remain local.
+
+\paragraph{Generative AI use.}
+OpenAI Codex assisted with implementation, test preparation, figures and report drafting. Reported measurements come from evaluator outputs, recorded experiments and actual browser captures. The released decision path uses deterministic control and structured evidence.
+\begin{thebibliography}{9}
+\bibitem{kit} AXA HackShield E2. \textit{VeriClaim challenge kit and evaluator guide}. December 2026. \href{\repo/blob/main/EVALUATOR_GUIDE.md}{Scoring guide}.
+\bibitem{axa} AXA. \textit{AXA logo}. Cover asset. \href{https://commons.wikimedia.org/wiki/File:AXA_Logo.svg}{Wikimedia Commons}.
+\bibitem{team} Team 1demi. \textit{Cerno/VeriClaim implementation, data report and Kaggle experiments}. December 2026. \href{\repo/tree/9f142a4/research}{Research files}.
+\bibitem{vehide} Cullen, H. \textit{VehiDE Dataset: Automatic vehicle damage detection}. Kaggle. \href{https://www.kaggle.com/datasets/hendrichscullen/vehide-dataset-automatic-vehicle-damage-detection}{Source}.
+\bibitem{sroie} Huang, Z., et al. \textit{ICDAR 2019 Competition on Scanned Receipt OCR and Information Extraction}. ICDAR, 2019. \href{https://doi.org/10.1109/ICDAR.2019.00244}{DOI}.
+\bibitem{cord} Park, S., et al. \textit{CORD: A Consolidated Receipt Dataset for Post-OCR Parsing}. 2019. \href{https://github.com/clovaai/cord}{Dataset repository}.
+\end{thebibliography}

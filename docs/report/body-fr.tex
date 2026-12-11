@@ -1,0 +1,156 @@
+\section{Recherche et enjeux métier}
+Pour instruire un sinistre, il faut établir quelle police s'applique, quel montant le garage demande, si les pièces décrivent le même événement et quelles preuves justifient la décision. La grille du HackShield valorise une chaîne complète, reproductible et traçable \cite{kit}. Nous avons d'abord traité les erreurs susceptibles d'entraîner un paiement injustifié.
+
+Le prototype CPU initial réussissait les quatre cas officiels, mais seulement \textbf{15/24 scénarios synthétiques inédits}. Trois accords automatiques injustifiés révélaient des contrôles insuffisants du calcul de TVA, de l'identité du véhicule et de la zone touchée. Six dossiers étaient inutilement envoyés en revue. Après correction, le rejeu a atteint \textbf{24/24}. Un autre rejeu est passé de \textbf{33/36 à 36/36}. Sur 32 nouveaux cas synthétiques conçus par l'équipe, le système a obtenu \textbf{31/32} : une formulation de latéralité de rétroviseur est passée en revue ordinaire, sans paiement \cite{team}. Le rejeu vérifie les corrections; les cas distincts sondent la robustesse sur d'autres variantes synthétiques.
+
+\begin{table}[H]
+\centering\caption{Constats de l'analyse et conséquences métier.}
+\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{>{\raggedright\arraybackslash}p{.30\linewidth}>{\raggedright\arraybackslash}p{.61\linewidth}}
+\rowcolor{Tint}\textbf{Constat} & \textbf{Conséquence pour le traitement}\\
+Devis manquant, remplacé ou hors taxe & Demander la pièce manquante, comparer la même révision et la même base fiscale, vérifier le calcul HT + TVA lorsque possible.\\
+Descriptions des dommages contradictoires & Normaliser pièces et zones en français et en anglais. Conserver l'ambiguïté entre côté conducteur et gauche/droite tant que la configuration du véhicule est inconnue.\\
+Un même devis réutilisé dans trois cas officiels & Traiter ce partage comme une propriété du jeu d'essai. Réserver identifiants et empreintes à la provenance; les exclure du score.\\
+Les légendes SVG contiennent la réponse & Utiliser les SVG pour l'intégrité et la lisibilité. Mesurer la reconnaissance visuelle sur des photos distinctes.\\
+Clause pertinente en recherche, applicabilité incertaine & Classer les clauses pour leur consultation. Contrôler dates, garanties, exclusions et franchise par règles avant de valider les citations.\\
+\end{tabular}
+\end{table}
+
+\section{Jeux de données et analyse exploratoire}
+\begin{table}[H]
+\centering\caption{Sources, périmètres et usages effectifs.}
+\small\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}p{.28\linewidth}>{\raggedright\arraybackslash}p{.39\linewidth}}
+\rowcolor{Tint}\textbf{Source} & \textbf{Périmètre} & \textbf{Usage}\\
+Kit synthétique AXA \cite{kit} & 4 sinistres, 4 polices et 5 clauses. Exemple distinct avec 3 SVG. & Recette officielle, intégration et captures de démonstration.\\
+Protocoles synthétiques 1demi & 12 cas de développement et 55 faits; 28 cas de robustesse ciblés. & Décision, routage, indemnité, extraction et perturbations.\\
+VehiDE \cite{vehide} & La fiche annonce 13\,945 photos et plus de 32\,000 annotations. Sous-ensemble figé : 1\,216 photos, 3\,206 boîtes. & Profil des classes, pilote GPU et évaluation RF-DETR. Photos et poids restent hors Git.\\
+SROIE et CORD \cite{sroie,cord} & 61 champs annotés au premier essai; 27 nouvelles régions CORD ensuite. & Comparer reconnaissance exacte, erreurs acceptées et rejets sur des reçus.\\
+PDF scannés synthétiques FR/EN & Devis image, dont deux mises en page en colonnes. & Vérification de l'OCR de bout en bout sur CPU et Tesla T4.\\
+\end{tabular}
+\end{table}
+\fig{.96}{vehide-eda.pdf}{Répartition des annotations VehiDE par classe et par partition. Les rayures représentent 1\,335/3\,206 boîtes (41,6\,\%).}
+Les partitions groupées contiennent 768, 128 et 320 images d'entraînement, de validation et de test. Elles excluent 63 groupes utilisés dans la validation du pilote. Le déséquilibre entre classes peut masquer des difficultés sur les dommages rares. Une boîte détectée ne suffit pas à associer un dommage à un événement ou à calculer une indemnité.
+\fig{.68}{claims-eda.pdf}{Les quatre cas officiels couvrent quatre issues distinctes. Le taux de revue de ce jeu découle de sa construction.}
+Les dates et types d'incident des quatre déclarations ont été lus. Le registre de recherche privilégie ces attributs et les montants disponibles avant décision, ainsi que les comparaisons documentées. Il écarte les labels, les champs postérieurs à la décision et les légendes qui révèlent la cible.
+
+\clearpage
+\section{Architecture réalisée et traçabilité}
+\fig{1}{architecture.pdf}{Flux Cerno, des pièces au résultat. Les pictogrammes distinguent l'interface, la validation, les spécialistes, les preuves, l'arbitrage et la diffusion.}
+\begin{enumerate}
+\item \textbf{Dossier et validation.} Next.js accepte un dossier JSON préparé ou le construit depuis le formulaire. FastAPI et Pydantic contrôlent identifiant, rôle, format, taille et SHA-256 avant traitement.
+\item \textbf{Extraction parallèle.} Le code exécute les spécialistes du formulaire, du devis et des SVG selon les pièces présentes. pypdf lit le texte intégré; PDFium prépare les pages scannées pour RapidOCR avec ONNX/CUDA, ou Tesseract sur CPU. Les preuves conservent le moteur, la page et le score de lecture.
+\item \textbf{Preuves, cohérence et contrat.} L'EvidenceStore conserve des identifiants stables et des localisateurs. L'audit compare les faits typés. Qwen3-Embedding-0.6B classe les clauses complètes C-01 à C-05 par similarité cosinus, depuis un index local lié à l'empreinte du contrat. Les règles déterminent les clauses applicables.
+\item \textbf{Décision et diffusion.} Le processus d'arbitrage reçoit uniquement l'EvidenceStore. La validation recompute la décision et vérifie références, propriétaire et version des clauses. Cerno affiche la décision, les diagnostics et un projet de lettre d'accord, de refus ou de revue.
+\end{enumerate}
+\begin{equation}
+\mathrm{Indemnité}=\max\bigl(0,\ \min(\mathrm{devis\ TTC},\mathrm{plafond})-\mathrm{franchise}\bigr).
+\end{equation}
+Le calcul utilise Decimal; sans plafond explicite, la limite est le montant du devis. Avec $k$ signaux matériels, le score est $0{,}12$ si $k=0$, sinon $\min(0{,}95,0{,}65+0{,}10k)$. Le routage applique la garantie, les exclusions, l'état des pièces et les contradictions. Le score aide à prioriser la revue et ne représente pas une probabilité de fraude.
+
+\clearpage
+\section{Exigences et périmètre livré}
+\begin{table}[H]
+\centering\caption{Correspondance avec les critères du jury.}
+\small\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{>{\raggedright\arraybackslash}p{.24\linewidth}>{\raggedright\arraybackslash}p{.42\linewidth}>{\raggedright\arraybackslash}p{.25\linewidth}}
+\rowcolor{Tint}\textbf{Critère} & \textbf{Fonction livrée} & \textbf{Vérification}\\
+Prototype (25) & Dépôt, contrôle, décision, indemnité, revue et lettre. & 4/4 cas officiels et tests dégradés.\\
+Multimodalité (20) & Formulaire JSON, devis texte/PDF, OCR, vérification des SVG et contrat. & Devis FR/EN scannés sur CPU et GPU.\\
+Fraude et décision (15) & Vérification croisée, raisons visibles, score et routage explicables. & Matrice mesurée sur 18 cas étiquetés.\\
+Évaluation (15) & Protocoles figés, mesures d'extraction, décision, latence et erreurs. & 12/12 développement et 28/28 robustesse.\\
+Traçabilité (10) & EvidenceStore, clauses citées, arbitre aveugle et contrôle de sortie. & 0/133 citation invalide; référence inventée rejetée.\\
+Code et documentation (10) & Dépendances épinglées, instructions, schémas et sources des expériences. & 106 tests Python; build Next.js et essais Chromium.\\
+Présentation (5) & Interface de revue, sources consultables, lettres, résultats et cas dégradés. & Captures de la section \ref{demo-fr}.\\
+\end{tabular}
+\end{table}
+\paragraph{Exigences non fonctionnelles.}
+Le code contrôle les étapes, leurs délais et un second essai en cas d'échec opérationnel. Les diagnostics exposent les étapes, le statut, les tentatives et les erreurs telles que \texttt{invalid\_input}, \texttt{missing\_attachment}, \texttt{low\_quality}, \texttt{extraction\_failed} et \texttt{citation\_invalid}. Les empreintes du manifeste, du contrat et du protocole facilitent la reproduction. Un test retire les fichiers bruts et leurs localisateurs avant de rejouer l'arbitrage. Cette vérification porte sur les entrées réellement transmises au processus.
+\paragraph{Modifications du kit.}
+L'équipe a ajouté le pipeline, l'intake strict, l'index contractuel, les contrôles de cohérence, la validation de sortie, l'OCR, FastAPI, Cerno, l'évaluateur et les expériences Kaggle. Le traitement s'exécute localement sans appel d'inférence hébergé. La file est propre à la session; approbations persistantes, contrôle d'accès, audio et vision sur photos réelles restent des extensions.
+
+\clearpage
+\section{Expériences sur la vision et l'OCR}
+\textbf{Vision.} Le pilote Tesla T4 a entraîné sur 192 photos et validé sur 64. L'IoU moyenne était de 0,264, contre 0,239 pour une boîte constante; 11/64 prédictions atteignaient 0,50. RF-DETR Large a ensuite été entraîné pendant trois époques sur un T4 avec des images de 448 pixels, des lots de deux et huit pas d'accumulation. Le modèle sélectionné sur la validation a obtenu \textbf{10,49\,\% de mAP@0.50:0.95}, 15,06\,\% de mAP@0.50 et 41,34\,\% de rappel moyen sur les 320 photos de test \cite{team,vehide}. Ces résultats motivent le maintien du détecteur hors de l'arbitrage automatique.
+
+\textbf{OCR.} Sur les mêmes régions de reçus, Tesseract CPU et RapidOCR CUDA ont atteint respectivement 22/32 et 27/32 champs exacts sur SROIE, puis 4/29 et 11/29 sur CORD. Le premier essai CORD a également révélé 11 valeurs erronées acceptées sur GPU et zéro sur CPU.
+\fig{.91}{ocr-ab.pdf}{Comparaison appariée sur 27 nouvelles régions CORD. Lecture gauche-droite et filtrage syntaxique portent le nombre exact de 9 à 16, les valeurs erronées acceptées de 11 à 0 et les rejets de 7 à 11.}
+Dans le pipeline sinistre, l'association unique d'un libellé avec sa valeur sur la même ligne a rétabli l'extraction sur deux devis en colonnes FR/EN. CPU et GPU ont calculé une indemnité de 835 EUR pour un devis TTC de 960 EUR et une franchise de 125 EUR. Les reçus mesurent un comportement d'extraction; les devis synthétiques vérifient l'intégration. Des scans de garages autorisés et étiquetés indépendamment sont nécessaires pour mesurer la précision réelle.
+
+\clearpage
+\section{Évaluation et résultats}
+\begin{table}[H]
+\centering\caption{Résultats du candidat \texttt{9f142a4}.}
+\small\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{>{\raggedright\arraybackslash}p{.29\linewidth}>{\raggedright\arraybackslash}p{.20\linewidth}>{\raggedright\arraybackslash}p{.42\linewidth}}
+\rowcolor{Tint}\textbf{Protocole} & \textbf{Résultat} & \textbf{Vérification}\\
+Cas officiels & 4/4 exacts & Décisions, routages, montant applicable et citations requises.\\
+Développement figé & 12/12 exacts & 55/55 faits et six contrôles de diffusion réussis.\\
+Robustesse synthétique & 28/28 exacts & 21/21 faits, 10/10 montants et 28/28 cas avec les clauses attendues.\\
+Tests automatisés & 106 réussis & OCR, extraction, intégrité, contrat et API.\\
+\end{tabular}
+\end{table}
+\fig{.83}{stress-outcomes.pdf}{Répartition des décisions, temps de traitement et matrice de confusion sur les 18 dossiers comportant un label binaire de revue fraude.}
+Une réponse exacte doit reproduire la couverture, le routage, le drapeau de revue et le paiement applicable. Décision et routage sont exacts sur 28/28. Les décisions automatiques ont une précision de 10/10, refus justifiés inclus. La revue totale concerne 18/28 cas (64,3\,\%), avec une précision et un rappel de 18/18. Sur le sous-ensemble binaire, la revue fraude obtient 8 vrais positifs, 10 vrais négatifs, 0 faux positifs, 0 faux négatifs et un F1 de 1,00.
+
+Les faux positifs du premier banc concernaient un devis provisoire explicitement remplacé et une comparaison HT/TTC expliquée. Des incohérences de véhicule et de zone avaient été manquées. Les nouveaux contrôles corrigent ces scénarios ciblés. Les 133 citations actuelles se résolvent dans l'EvidenceStore; aucune erreur de schéma ou expiration d'étape n'a été observée. La correspondance avec les clauses attendues ne mesure pas la fidélité sémantique sur des contrats inédits.
+\paragraph{Latence et coût.}
+Sur Intel i5-1135G7, le lanceur CLI à froid mesure 585 ms en moyenne et 698 ms au p95 par dossier, démarrage du processus inclus. Le p95 utilise le rang supérieur. Aucun jeton ni appel externe facturé. À 0,10 USD par heure machine, 0,585 s correspondent à environ 0,000016 USD par sinistre. Il s'agit d'une illustration; tarif réel, concurrence soutenue et latence spécifique aux scans restent à mesurer.
+\paragraph{Suite des validations.}
+Conserver un holdout sous contrôle d'un évaluateur, collecter des devis anonymisés avec valeurs vérifiées et mesurer la vision par catégorie. Suivre séparément les mauvais paiements, les champs mal acceptés et la charge de revue.
+
+\clearpage
+\section{Démonstration produit}\label{demo-fr}
+Les captures proviennent du tableau de bord Cerno connecté à FastAPI. Un navigateur a envoyé les quatre dossiers officiels avec des manifestes stricts et a vérifié les résultats avant capture. Les libellés dans l'interface et les graphiques originaux sont en anglais.
+\shot{CLM-SYN-001.png}{CLM-SYN-001 · Accord}{1\,850 EUR moins 300 EUR de franchise donnent 1\,550 EUR. Routage automatique, score 0,12, C-01 et C-05.}
+\shot{CLM-SYN-002.png}{CLM-SYN-002 · Revue humaine}{Le devis nécessaire est absent. Aucune indemnité et citation de C-03.}
+\clearpage
+\shot{CLM-SYN-003.png}{CLM-SYN-003 · Revue fraude}{Le devis précède le sinistre et son montant contredit la déclaration. Score 0,85, C-01 et C-04. Aucun paiement.}
+\shot{CLM-SYN-004.png}{CLM-SYN-004 · Refus}{La panne mécanique relève de l'exclusion C-02. Refus automatique sans paiement.}
+\clearpage
+\shot{missing-upload.png}{Pièce retirée}{Le manifeste déclare toujours le devis; \texttt{missing\_attachment} apparaît dans les diagnostics et le dossier passe en revue.}
+\shot{broken-quote.png}{PDF illisible}{L'empreinte correspond à la pièce déclarée, mais l'extracteur renvoie \texttt{extraction\_failed}. Le dossier reste exploitable pour la revue.}
+Le protocole vérifie aussi une date altérée, le rejet d'une référence inventée et le rejeu de l'arbitre sans pièces ni localisateurs d'origine.
+\clearpage
+\shot{demo-ocr.png}{Exemple PDF scanné}{Un scan synthétique traverse l'OCR réel et donne 835 EUR. La preuve du montant indique le moteur et renvoie à la page citée.}
+\shot{demo-evaluation.png}{Tableau d'évaluation}{L'interface lit les mesures du rapport JSON importé. Avec un rapport détaillé, les onglets Cas et Perturbations présentent les résultats individuels.}
+La file propose recherche et filtres par routage. Le réviseur peut consulter les clauses, télécharger la décision et le projet de lettre, ou comparer un nouveau résultat après retrait du devis.
+
+\clearpage
+\section{Lancement et reproduction}
+\begin{minipage}[t]{.52\linewidth}\vspace{0pt}
+\textbf{Parcours de démonstration}
+\begin{enumerate}
+\item Créer un dossier ou importer le JSON et les pièces.
+\item Lancer l'exemple scanné, puis ouvrir la preuve du montant.
+\item Examiner la règle, le routage, les diagnostics et la lettre.
+\item Retirer le devis et comparer les deux résultats.
+\item Importer le JSON de l'évaluateur.
+\end{enumerate}
+\end{minipage}\hfill
+\begin{minipage}[t]{.42\linewidth}\vspace{0pt}
+\centering\includegraphics[height=.23\textheight,width=\linewidth,keepaspectratio]{demo-intake.png}\par
+\small Cerno prépare le manifeste à partir du formulaire.
+\end{minipage}
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize,breaklines=true]
+python -m pip install -r requirements.txt
+PYTHONPATH=src python -m pytest -q tests/unit
+python autoresearch/eval/evaluate.py --candidate . --suite development --out /tmp/evaluation.json
+PYTHONPATH=src python -m uvicorn vericlaim.api:app --host 127.0.0.1 --port 8000
+# Dans un second terminal
+cd dashboard
+npm ci
+npm run dev
+\end{lstlisting}
+Ouvrir \url{http://localhost:3000}. Pour l'OCR CPU, installer Tesseract et les langues française et anglaise. Le dépôt décrit la configuration CUDA optionnelle. Les résultats agrégés et les sorties de la recette publique sont dans \texttt{results/}. Les lignes détaillées du stress privé et les données externes brutes restent locales.
+
+\paragraph{Déclaration d'utilisation de l'IA.}
+OpenAI Codex a aidé au développement, aux tests, à la préparation des figures et à la rédaction. Les mesures proviennent des sorties d'évaluation, des expériences consignées et des captures du prototype.
+\begin{thebibliography}{9}
+\bibitem{kit} AXA HackShield E2. \textit{Kit VeriClaim et guide d'évaluation}. Décembre 2026. \href{\repo/blob/main/EVALUATOR_GUIDE.md}{Guide}.
+\bibitem{axa} AXA. \textit{Logo AXA}. \href{https://commons.wikimedia.org/wiki/File:AXA_Logo.svg}{Wikimedia Commons}.
+\bibitem{team} Équipe 1demi. \textit{Cerno/VeriClaim, étude de données et expériences Kaggle}. 2026. \href{\repo/tree/9f142a4/research}{Sources}.
+\bibitem{vehide} Cullen, H. \textit{VehiDE Dataset: Automatic vehicle damage detection}. Kaggle. \href{https://www.kaggle.com/datasets/hendrichscullen/vehide-dataset-automatic-vehicle-damage-detection}{Jeu de données}.
+\bibitem{sroie} Huang, Z., et al. \textit{ICDAR 2019 Competition on Scanned Receipt OCR and Information Extraction}. 2019. \href{https://doi.org/10.1109/ICDAR.2019.00244}{DOI}.
+\bibitem{cord} Park, S., et al. \textit{CORD: A Consolidated Receipt Dataset for Post-OCR Parsing}. 2019. \href{https://github.com/clovaai/cord}{Source}.
+\end{thebibliography}

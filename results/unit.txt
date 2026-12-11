@@ -1,0 +1,2 @@
+PYTHONPATH=src TESSDATA_PREFIX=<eng+fra tessdata> python -m pytest -q tests/unit
+106 passed in 34.41s

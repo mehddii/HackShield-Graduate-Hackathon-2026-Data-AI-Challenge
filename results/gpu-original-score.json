@@ -1,0 +1,58 @@
+{
+  "backend": "rapidocr_cuda",
+  "region_layout": "original",
+  "field_syntax_gate": false,
+  "labels_sha256": "8e59e509de5d13bc3e263ea080d006e1f01a9f4d3fb56c0ccd05d2594b78a645",
+  "sample": {
+    "cord": {
+      "rows_returned": 24,
+      "amount": 19,
+      "receipts_with_regions": 20,
+      "net": 8
+    }
+  },
+  "scores": {
+    "cord": {
+      "amount": {
+        "regions": 19,
+        "field_exact": 7,
+        "rejected": 5,
+        "accepted_wrong": 7,
+        "char_edits": 152,
+        "characters": 257,
+        "word_edits": 26,
+        "words": 41,
+        "cer": 0.5914396887159533,
+        "wer": 0.6341463414634146,
+        "field_exact_rate": 0.3684210526315789
+      },
+      "all": {
+        "regions": 27,
+        "field_exact": 9,
+        "rejected": 7,
+        "accepted_wrong": 11,
+        "char_edits": 203,
+        "characters": 374,
+        "word_edits": 36,
+        "words": 57,
+        "cer": 0.5427807486631016,
+        "wer": 0.631578947368421,
+        "field_exact_rate": 0.3333333333333333,
+        "mean_region_ms": 782.3
+      },
+      "net": {
+        "regions": 8,
+        "field_exact": 2,
+        "rejected": 2,
+        "accepted_wrong": 4,
+        "char_edits": 51,
+        "characters": 117,
+        "word_edits": 10,
+        "words": 16,
+        "cer": 0.4358974358974359,
+        "wer": 0.625,
+        "field_exact_rate": 0.25
+      }
+    }
+  }
+}

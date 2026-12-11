@@ -20,3 +20,9 @@ participants-email-list*.txt
 kaggle.json
 *.pth
 *.safetensors
+
+/docs/report/team-private.tex
+/docs/report/*.aux
+/docs/report/*.log
+/docs/report/*.out
+/docs/report/*.toc

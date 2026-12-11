@@ -4,6 +4,36 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 
 La branche `BRANCH_1demi` contient le prototype, les tests, l'évaluateur figé et les sources Kaggle de l'équipe. Le [guide de reprise](docs/team-handoff.md) présente les résultats, les limites et les prochaines étapes. Le dépôt contient aussi le kit officiel.
 
+## Démarrage de Cerno
+
+Cloner le fork de l'équipe sur la branche `BRANCH_1demi`. Depuis le dépôt, lancer FastAPI avec Python 3.11 ou 3.12 dans un environnement virtuel.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+PYTHONPATH=src python -m uvicorn vericlaim.api:app --host 127.0.0.1 --port 8000
+```
+
+Dans un autre terminal, utiliser Node.js 20.9 ou plus récent.
+
+```sh
+cd dashboard
+npm ci
+npm run dev -- --hostname 127.0.0.1 --port 3001
+```
+
+Ouvrir [Cerno sur localhost:3001](http://localhost:3001). **New claim** crée un dossier depuis le formulaire; **Upload claim** importe un dossier JSON. **Run sample claim** fonctionne avec un devis texte sans OCR. **Run scanned PDF sample** utilise un PDF image et nécessite un moteur OCR opérationnel (voir ci-dessous). [Guide du tableau de bord](dashboard/README.md).
+
+## Résultats et rapport
+
+- [Rapport PDF en français](docs/report/Cerno-HackShield-1demi-FR.pdf) et [rapport PDF en anglais](docs/report/Cerno-HackShield-1demi-EN.pdf), versions publiques.
+- [Exemple de décision réelle du prototype](results/example-decision.json) et [résultats des quatre cas officiels et des perturbations](results/demo-results.json).
+- [Évaluation de développement](results/development.json), [résumé du stress test](results/stress-summary.json) et [sortie de la suite unitaire](results/unit.txt).
+- [Parcours de démonstration de 6 minutes](docs/demo.md).
+- Le candidat évalué `9f142a4` a obtenu 4/4 cas officiels, 12/12 cas de développement, 28/28 cas synthétiques de robustesse et 106 tests unitaires réussis. Sur les 28 cas, le p95 CLI à froid est de 698 ms, avec 0 citation invalide sur 133. Les limites et le protocole sont détaillés dans le rapport.
+- Le courriel de clarification des organisateurs prévoit une branche `BRANCH_<équipe>` dans le **fork**, et le dépôt du PDF complet par le canal de soumission. La copie destinée aux organisateurs contient les coordonnées de l'équipe.
+
 ## Prototype CPU de l'équipe 1demi
 
 Sous PowerShell avec Python 3.11 et GitHub CLI, cloner la branche de l'équipe puis vérifier le prototype.
@@ -77,7 +107,7 @@ Le [banc d'évaluation OCR](research/ocr/README.md) permet à un évaluateur de 
 4. Mesurer le resultat avec [EVALUATION.md](EVALUATION.md).
 5. Pour noter les equipes, suivre [EVALUATOR_GUIDE.md](EVALUATOR_GUIDE.md).
 6. Completer [SUBMISSION.md](SUBMISSION.md) avant la soutenance.
-7. Pour le workflow des branches et les acces directs, suivre [COLLABORATION.md](COLLABORATION.md).
+7. Pour le rendu, suivre le courriel de clarification des organisateurs et pousser sur la branche de votre fork. Le document [COLLABORATION.md](COLLABORATION.md) décrit les anciennes consignes du kit.
 8. Pour les resultats et metriques a fournir, suivre [RESULTS_EXPECTATIONS.md](RESULTS_EXPECTATIONS.md).
 
 ## Travail demande aux equipes

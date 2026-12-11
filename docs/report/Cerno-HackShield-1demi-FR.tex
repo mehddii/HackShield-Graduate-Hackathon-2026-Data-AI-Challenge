@@ -1,0 +1,67 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[french]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[centertags]{amsmath}
+\usepackage{amssymb,amsfonts,amsthm}
+\usepackage{indentfirst,array,float}
+\usepackage[usenames,dvipsnames,svgnames,table]{xcolor}
+\usepackage{hyperref,enumerate,graphicx,epstopdf,graphics,subfigure}
+\usepackage[margin=1.5cm,footskip=1.5cm,includefoot]{geometry}
+\usepackage{listings,setspace,multirow,multicol,lipsum}
+\setstretch{1.1}
+\definecolor{Cerno}{HTML}{4944BD}
+\definecolor{Tint}{HTML}{F1F0FF}
+\hypersetup{colorlinks=true,linkcolor=Cerno,urlcolor=Cerno,citecolor=Cerno,pdftitle={Cerno - VeriClaim HackShield E2},pdfauthor={Équipe 1demi}}
+\graphicspath{{figures/}}
+\newcommand{\repo}{https://github.com/mehddii/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#1\linewidth]{#2}\caption{#3}\end{figure}}
+\newcommand{\shot}[3]{\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=.34\textheight,keepaspectratio]{#1}\caption{\textbf{#2.} #3}\end{figure}}
+\IfFileExists{team-private.tex}{\input{team-private.tex}}{}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\begin{center}
+\begin{multicols}{3}
+\includegraphics[height=1.55cm]{cerno.png}\par
+{\Large\bfseries HackShield E2}\par Graduate Hackathon\par
+\includegraphics[height=1.65cm]{axa.pdf}
+\end{multicols}
+\noindent\hrulefill
+\vspace{2cm}
+
+{\color{Cerno}\large\textsc{Équipe 1demi · Rapport technique}}\par
+\vspace{.5cm}
+{\Huge\bfseries Cerno}\par
+\vspace{.2cm}
+{\LARGE Traitement explicable des sinistres automobiles}\par
+\vspace{.4cm}
+{\large Preuves, décision et interface de revue avec VeriClaim}\par
+\vspace{1.4cm}
+
+\renewcommand{\arraystretch}{1.35}
+\ifdefined\teamrows
+\begin{tabular}{lll}
+\rowcolor{Tint}\textbf{Équipe inscrite} & \textbf{Membre} & \textbf{Courriel}\\
+\teamrows
+\end{tabular}
+\else
+\textbf{Équipe inscrite: 1demi}\par
+\smallskip Les coordonnées figurent dans la version destinée aux organisateurs.
+\fi
+
+\vspace{1.1cm}
+{\large\bfseries 4/4 cas officiels \quad 28/28 tests de robustesse \quad 0/133 citation invalide}\par
+
+\vfill
+11 décembre 2026 \quad $\vert$ \quad \texttt{BRANCH\_1demi} \quad $\vert$ \quad \texttt{9f142a4}\\
+\href{\repo/tree/BRANCH_1demi}{Dépôt GitHub et instructions de lancement}
+\end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\begin{abstract}
+Cerno transforme la déclaration d'un sinistre automobile, les données de la police et le devis du garage en une décision traçable ou une demande de revue. Les premiers essais réussissaient les cas officiels, mais des scénarios inédits révélaient des erreurs d'extraction et des accords automatiques injustifiés. L'équipe a corrigé ces cas, intégré l'OCR local et rendu les preuves consultables dans l'interface. La version remise reproduit les quatre cas officiels, les douze cas de développement et les 28 tests de robustesse ciblés. Le traitement en ligne de commande a pris 585 ms en moyenne et 698 ms au 95e centile. La précision sur des devis réels et les performances sur la fraude opérationnelle restent à mesurer.
+\end{abstract}
+\tableofcontents
+\clearpage
+\input{body-fr.tex}
+\end{document}

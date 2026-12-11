@@ -1,0 +1,67 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage[english]{babel}
+\usepackage[utf8]{inputenc}
+\usepackage[centertags]{amsmath}
+\usepackage{amssymb,amsfonts,amsthm}
+\usepackage{indentfirst,array,float}
+\usepackage[usenames,dvipsnames,svgnames,table]{xcolor}
+\usepackage{hyperref,enumerate,graphicx,epstopdf,graphics,subfigure}
+\usepackage[margin=1.5cm,footskip=1.5cm,includefoot]{geometry}
+\usepackage{listings,setspace,multirow,multicol,lipsum}
+\setstretch{1.1}
+\definecolor{Cerno}{HTML}{4944BD}
+\definecolor{Tint}{HTML}{F1F0FF}
+\hypersetup{colorlinks=true,linkcolor=Cerno,urlcolor=Cerno,citecolor=Cerno,pdftitle={Cerno - VeriClaim HackShield E2},pdfauthor={Team 1demi}}
+\graphicspath{{figures/}}
+\newcommand{\repo}{https://github.com/mehddii/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge}
+\newcommand{\fig}[3]{\begin{figure}[H]\centering\includegraphics[width=#1\linewidth]{#2}\caption{#3}\end{figure}}
+\newcommand{\shot}[3]{\begin{figure}[H]\centering\includegraphics[width=\linewidth,height=.34\textheight,keepaspectratio]{#1}\caption{\textbf{#2.} #3}\end{figure}}
+\IfFileExists{team-private.tex}{\input{team-private.tex}}{}
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\begin{center}
+\begin{multicols}{3}
+\includegraphics[height=1.55cm]{cerno.png}\par
+{\Large\bfseries HackShield E2}\par Graduate Hackathon\par
+\includegraphics[height=1.65cm]{axa.pdf}
+\end{multicols}
+\noindent\hrulefill
+\vspace{2cm}
+
+{\color{Cerno}\large\textsc{Team 1demi · Technical submission}}\par
+\vspace{.5cm}
+{\Huge\bfseries Cerno}\par
+\vspace{.2cm}
+{\LARGE Explainable automobile claims with VeriClaim}\par
+\vspace{.4cm}
+{\large Evidence, decision routing, and a reviewer console}\par
+\vspace{1.4cm}
+
+\renewcommand{\arraystretch}{1.35}
+\ifdefined\teamrows
+\begin{tabular}{lll}
+\rowcolor{Tint}\textbf{Registered team} & \textbf{Group member} & \textbf{Email}\\
+\teamrows
+\end{tabular}
+\else
+\textbf{Registered team: 1demi}\par
+\smallskip The organizer copy includes the team contact table.
+\fi
+
+\vspace{1.1cm}
+{\large\bfseries 4/4 official cases \quad 28/28 synthetic stress cases \quad 0/133 invalid citations}\par
+
+\vfill
+11 December 2026 \quad $\vert$ \quad \texttt{BRANCH\_1demi} \quad $\vert$ \quad \texttt{9f142a4}\\
+\href{\repo/tree/BRANCH_1demi}{GitHub fork and installation instructions}
+\end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+\begin{abstract}
+Cerno turns a motor claim, a policy snapshot and a garage estimate into a traceable decision or a request for review. Our research found that passing the official examples concealed fragile extraction and unsupported payouts on fresh synthetic cases. We corrected those failure modes, added local OCR and put evidence directly beside the decision in the reviewer console. The submitted build matched all four official cases, 12 development cases and 28 targeted stress cases. The stress run averaged 585 ms per cold CLI claim with a 698 ms p95. Real garage OCR accuracy and operational fraud performance require separate validation.
+\end{abstract}
+\tableofcontents
+\clearpage
+\input{body-en.tex}
+\end{document}

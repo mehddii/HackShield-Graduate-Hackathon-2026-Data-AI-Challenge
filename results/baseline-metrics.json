@@ -1,0 +1,29 @@
+{
+  "rfdetr_version": "1.13.0",
+  "model": "RFDETRLarge",
+  "gpu": "Tesla T4",
+  "device_count_used": 1,
+  "epochs": 3,
+  "resolution": 448,
+  "batch_size": 2,
+  "grad_accum_steps": 8,
+  "seed": 120926,
+  "freeze_sha256": "1257556f3a19492928a5fe0a267776b01ae5363abae2361f3f8b6487b4a23aad",
+  "checkpoint": "vehide-rfdetr-large.pth",
+  "checkpoint_sha256": "f293bbdcec40bab6f2419d35891f647afed2b1f2da696756ac2252157b2b3257",
+  "split_sizes": {
+    "test": 320,
+    "train": 768,
+    "valid": 128
+  },
+  "frozen_test_metrics": {
+    "test/loss": 10.551877975463867,
+    "test/mAP_50_95": 0.10488002002239227,
+    "test/mAP_50": 0.1505793184041977,
+    "test/mAP_75": 0.1087179034948349,
+    "test/mAR": 0.4133988320827484,
+    "test/F1": 0.1925773322582245,
+    "test/precision": 0.24041184782981873,
+    "test/recall": 0.17260392010211945
+  }
+}
