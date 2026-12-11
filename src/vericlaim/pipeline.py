@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 from xml.etree import ElementTree
 
-from jsonschema import Draft202012Validator
 from pydantic import BaseModel, Field
 
 from .intake import IntakeFailure, validate_manifest, verified_attachment
@@ -119,6 +118,8 @@ def exclusive_damage_zone(value):
 
 
 def check_store(store):
+    from jsonschema import Draft202012Validator
+
     errors = list(Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf-8"))).iter_errors(store))
     if errors:
         raise ValueError(errors[0].message)
