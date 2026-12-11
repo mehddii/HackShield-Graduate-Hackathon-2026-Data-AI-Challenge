@@ -219,7 +219,7 @@ def parse_quote(data, suffix, *, page_sources=None):
             raise ValueError("Unreadable quote PDF") from error
         missing_text = [page for page, text in pages if not text.strip()]
         if missing_text:
-            scans = scan_pdf_pages(data, missing_text)
+            scans = scan_pdf_pages(data, missing_text, (QUOTE_TOTAL, QUOTE_NET, QUOTE_TAX, QUOTE_BALANCE, QUOTE_DATE))
             pages = [(page, scans[page][0] if page in scans else text) for page, text in pages]
             if page_sources is not None:
                 page_sources.update({page: source for page, (_, source) in scans.items()})

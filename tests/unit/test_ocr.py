@@ -8,13 +8,19 @@ import pypdfium2 as pdfium
 import pytest
 
 from vericlaim import ocr
-from vericlaim.pipeline import parse_quote, process
+from vericlaim.pipeline import QUOTE_TOTAL, parse_quote, process
 
 
 ENGLISH = ("Repair estimate", "Estimate date: 2025-07-18", "Repair front bumper.",
            "Net total: 800.00 EUR", "VAT: 160.00 EUR", "Grand Total: 960.00 EUR")
 FRENCH = ("Devis de réparation", "Date du devis: 2025-07-18", "Réparer le pare-chocs avant.",
           "Total HT: 800,00 EUR", "TVA: 160,00 EUR", "Total TTC: 960,00 EUR")
+TABLE_QUOTES = [
+    ("Repair estimate", "Repair front bumper.", ("Estimate date", "2025-07-18"),
+     ("Net total", "800.00 EUR"), ("VAT", "160.00 EUR"), ("Grand Total", "960.00 EUR")),
+    ("Devis de réparation", "Réparer le pare-chocs avant.", ("Date du devis", "2025-07-18"),
+     ("Total HT", "800,00 EUR"), ("TVA", "160,00 EUR"), ("Total TTC", "960,00 EUR")),
+]
 
 
 def text_pdf(lines):
@@ -26,9 +32,15 @@ def text_pdf(lines):
                              NameObject("/Encoding"): NameObject("/WinAnsiEncoding")})
     page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
     stream = DecodedStreamObject()
-    stream.set_data(b"BT /F1 20 Tf " + b" ".join(
-        f"1 0 0 1 49 {308 - i * 35} Tm ({line}) Tj".encode("cp1252") for i, line in enumerate(lines)
-    ) + b" ET")
+    commands = []
+    for index, line in enumerate(lines):
+        row = 308 - index * 35
+        if isinstance(line, tuple):
+            label, value = line
+            commands.extend((f"1 0 0 1 420 {row + 1} Tm ({value}) Tj", f"1 0 0 1 49 {row} Tm ({label}) Tj"))
+        else:
+            commands.append(f"1 0 0 1 49 {row} Tm ({line}) Tj")
+    stream.set_data(("BT /F1 20 Tf " + " ".join(commands) + " ET").encode("cp1252"))
     page.replace_contents(stream)
     with io.BytesIO() as output:
         writer.write(output)
@@ -98,6 +110,32 @@ def test_scan_with_unconfirmed_amount_or_unreadable_page_routes_to_review(cpu_oc
     assert unreadable["decision"]["route"] == "human_review"
     assert unreadable["decision"]["eligible_amount_eur"] is None
     assert "extraction_failed" in unreadable["input_issues"]
+
+
+@pytest.mark.parametrize("lines", TABLE_QUOTES, ids=["english", "french"])
+def test_scanned_quote_with_separate_label_and_amount_columns(cpu_ocr, tmp_path, lines):
+    result = submit_scan(tmp_path, scanned_pdf(lines))
+    decision = result["decision"]
+    assert decision["route"] == "automatic", result["attachment_failures"]
+    assert decision["eligible_amount_eur"] == "835.00"
+    assert {"ev-quote-amount", "ev-quote-date", "ev-quote-net", "ev-quote-tax"} <= set(decision["citations"])
+
+
+def test_ocr_quote_rows_use_geometry_and_preserve_confidence():
+    label = ocr.Fragment("Total TTC", .99, 40, 52, 115, 68)
+    value = ocr.Fragment("960,00 EUR", .83, 220, 50, 290, 66)
+    assert ocr.quote_rows([value, label], (QUOTE_TOTAL,)) == [("Total TTC: 960,00 EUR", .83)]
+
+
+def test_ocr_quote_rows_keep_ambiguous_values_and_other_rows_separate():
+    label = ocr.Fragment("Total TTC", .99, 40, 52, 115, 68)
+    value = ocr.Fragment("960,00 EUR", .90, 220, 50, 290, 66)
+    competing_value = ocr.Fragment("9600,00 EUR", .94, 350, 51, 430, 67)
+    unrelated_value = ocr.Fragment("960,00 EUR", .97, 220, 74, 290, 90)
+    assert ocr.quote_rows([label, value, competing_value], (QUOTE_TOTAL,)) == [
+        ("Total TTC", .99), ("960,00 EUR", .90), ("9600,00 EUR", .94),
+    ]
+    assert ocr.quote_rows([label, unrelated_value], (QUOTE_TOTAL,)) == [("Total TTC", .99), ("960,00 EUR", .97)]
 
 
 def test_scanned_totals_that_do_not_reconcile_need_confirmation(cpu_ocr, tmp_path):

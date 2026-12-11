@@ -65,6 +65,8 @@ Sur une machine avec CUDA 13 et cuDNN 9, installer les dépendances GPU optionne
 
 Les preuves OCR gardent leur numéro de page, le moteur et le score de lecture. Un devis numérisé doit comporter une date et un total égal au montant hors taxe plus la taxe pour permettre un paiement automatique. En cas de lecture incertaine ou de montant non corroboré, le dossier reste en revue. Le test OCR de bout en bout génère ses propres devis numérisés en français et en anglais.
 
+Pour les devis en colonnes, l'agent rapproche un libellé reconnu de sa valeur à droite lorsqu'ils sont sur la même ligne et que l'association est unique. Les tests couvrent les dates et montants séparés ainsi que le cas de plusieurs valeurs concurrentes.
+
 Le [banc d'évaluation OCR](research/ocr/README.md) permet à un évaluateur de mesurer séparément l'extraction GPU et CPU sur des devis réels autorisés et dépersonnalisés.
 
 ## Demarrage rapide
