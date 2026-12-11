@@ -326,9 +326,8 @@ def main():
         parser.error("Each allowed prefix must be a relative directory such as src/.")
     if git(args.repo, "status", "--porcelain", "--untracked-files=all"):
         parser.error("Commit the baseline and make the main checkout clean first.")
-    for path in (args.state, args.evaluator, args.freeze):
-        if path.is_relative_to(args.repo):
-            parser.error("Keep supervisor state, evaluator, and freeze manifest outside the repo.")
+    if args.state.is_relative_to(args.repo):
+        parser.error("Keep supervisor state and candidate worktrees outside the repo.")
     args.state.mkdir(parents=True, exist_ok=True)
     try:
         with lock_state(args.state):
