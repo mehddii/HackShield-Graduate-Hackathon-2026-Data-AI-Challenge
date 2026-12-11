@@ -13,6 +13,7 @@ from xml.etree import ElementTree
 
 from pydantic import BaseModel, Field
 
+from .damage import claim_damage, compare_damage, quote_repairs
 from .intake import IntakeFailure, validate_manifest, verified_attachment
 from .ranking import rank_clauses
 from .stages import StageWorker
@@ -26,7 +27,10 @@ EURO_AMOUNT = (
     r"[ \t\u00a0\u202f]*(?:EUR|€)(?=[\s.!]|$)"
 )
 QUOTE_TOTAL = re.compile(
-    r"^[ \t]*(?:(?:montant[ \t]+)?total(?:[ \t]+ttc)?|total including vat|gross total)"
+    r"^[ \t]*(?:(?:montant[ \t]+)?total(?:[ \t]+ttc)?|"
+    r"(?:grand[ \t]+|gross[ \t]+)?total(?:[ \t]+payable)?"
+    r"(?:[ \t]+(?:including|incl\.?)[ \t]+(?:vat|tax)|"
+    r"[ \t]*\((?:vat|tax)[ \t]+(?:incl\.?|included)\))?)"
     r"[ \t]*:[ \t]*" + EURO_AMOUNT + r"[ \t]*$", re.I | re.M,
 )
 QUOTE_NET = re.compile(
@@ -38,18 +42,26 @@ QUOTE_TAX = re.compile(
 )
 QUOTE_MONEY_TRANSLATION = str.maketrans({",": ".", " ": None, "\u00a0": None, "\u202f": None})
 QUOTE_DATE = re.compile(
-    r"^[ \t]*(?:date du devis|quote date)[ \t]*:[ \t]*(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})[ \t]*$",
+    r"^[ \t]*(?:date du devis|quote date|estimate date|date of estimate)"
+    r"[ \t]*:[ \t]*(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})[ \t]*$",
     re.I | re.M,
 )
 QUOTE_VEHICLE = re.compile(
     r"^[ \t]*(?:identifiant v[ée]hicule|vehicle id|vin)[ \t]*:[ \t]*([-\w]+)[ \t]*$", re.I | re.M,
 )
 QUOTE_ZONE = re.compile(r"^[ \t]*(?:zone|damage zone)[ \t]*:[ \t]*([^\r\n]+)", re.I | re.M)
+QUOTE_CLAIM = re.compile(
+    r"^[ \t]*(?:claim[ \t]+(?:id|number|reference)|num[eé]ro de sinistre)[ \t]*:[ \t]*([-\w]+)[ \t]*$",
+    re.I | re.M,
+)
 QUOTE_REFERENCE = re.compile(
     r"^[ \t]*(?:r[ée]f[ée]rence|quote ref(?:erence)?)[ \t]*:?[ \t]+([A-Z0-9-]+[ \t]+V\d+)\b",
     re.I | re.M,
 )
-QUOTE_REPLACES = re.compile(r"\b(?:annule et remplace|cancels and replaces)[ \t]+([A-Z0-9-]+[ \t]+V\d+)\b", re.I)
+QUOTE_REPLACES = re.compile(
+    r"\b(?:annule et remplace|cancels and replaces|supersedes|replaces)"
+    r"[ \t]*:?[ \t]+([A-Z0-9-]+[ \t]+V\d+)\b", re.I,
+)
 QUOTE_PRELIMINARY = re.compile(
     r"\b(?:remplace l['’]estimation provisoire de|replaces the preliminary estimate of)[ \t]+"
     + EURO_AMOUNT, re.I,
@@ -185,6 +197,10 @@ def collect_form(claim, store):
     ):
         if val is not None:
             evidence(store, f"ev-form-{key}", "form", f"claim.json#{path}", fact, str(val))
+    damage = claim_damage(description)
+    if damage is not None:
+        evidence(store, "ev-form-damage", "form", "claim.json#/incident/description",
+                 "Damage described in the claim", damage)
 
 
 def parse_quote(data, suffix):
@@ -205,13 +221,18 @@ def parse_quote(data, suffix):
         ("amount", QUOTE_TOTAL, quote_money), ("date", QUOTE_DATE, iso),
         ("net", QUOTE_NET, quote_money), ("tax", QUOTE_TAX, quote_money),
         ("vehicle", QUOTE_VEHICLE, str.upper), ("zone", QUOTE_ZONE, exclusive_damage_zone),
+        ("claim", QUOTE_CLAIM, str.upper),
         ("reference", QUOTE_REFERENCE, lambda value: " ".join(value.upper().split())),
         ("replaces", QUOTE_REPLACES, lambda value: " ".join(value.upper().split())),
         ("prior-amount", QUOTE_PRELIMINARY, quote_money),
     )
     fields = {key: {} for key, _, _ in extractors}
+    repairs = {}
     for page, text in pages:
         text = "\n".join(text.splitlines())
+        parts = quote_repairs(text)
+        if parts:
+            repairs[f"damage-{page}"] = (parts, page)
         for key, regex, normalize in extractors:
             for match in regex.finditer(text):
                 value = normalize(match.group(1))
@@ -221,25 +242,48 @@ def parse_quote(data, suffix):
         raise ValueError("No usable embedded quote fields")
     result = {key: (next(iter(values.items())) if len(values) == 1 else None)
               for key, values in fields.items()}
+    result.update(repairs)
     return result, any(len(values) > 1 for values in fields.values())
 
 
-def select_quote(quotes):
-    if len(quotes) == 1:
-        return quotes[0], None
-    if len(quotes) != 2:
-        return None, None
-    for current, previous in (quotes, quotes[::-1]):
-        ref = current[2]["reference"]
-        replaces = current[2]["replaces"]
-        prior = previous[2]["reference"]
-        if ref is None or replaces is None or prior is None or replaces[0] != prior[0]:
-            continue
-        group, revision = ref[0].rsplit(" V", 1)
-        prior_group, prior_revision = prior[0].rsplit(" V", 1)
-        if group == prior_group and int(revision) > int(prior_revision):
-            return current, previous
-    return None, None
+def select_quote(quotes, claim_id):
+    if not quotes:
+        return None, []
+    vehicles = {fields["vehicle"][0] for _, _, fields, _ in quotes if fields["vehicle"]}
+    if len(vehicles) > 1 or any(fields["claim"] and fields["claim"][0] != claim_id.upper()
+                                for _, _, fields, _ in quotes):
+        return None, []
+    if len(quotes) == 1 and quotes[0][2]["replaces"] is None:
+        return quotes[0], []
+
+    by_reference = {}
+    predecessors = {}
+    for quote in quotes:
+        reference, replaces = quote[2]["reference"], quote[2]["replaces"]
+        if reference is None or reference[0] in by_reference:
+            return None, []
+        current = reference[0]
+        by_reference[current] = quote
+        if replaces is not None:
+            previous = replaces[0]
+            group, revision = current.rsplit(" V", 1)
+            prior_group, prior_revision = previous.rsplit(" V", 1)
+            if group != prior_group or int(revision) <= int(prior_revision):
+                return None, []
+            predecessors[current] = previous
+
+    replaced = set(predecessors.values())
+    heads = by_reference.keys() - replaced
+    if not replaced <= by_reference.keys() or len(heads) != 1:
+        return None, []
+    head = current = heads.pop()
+    history = []
+    while current in predecessors:
+        current = predecessors[current]
+        history.append(by_reference[current])
+    if len(history) + 1 != len(quotes):
+        return None, []
+    return by_reference[head], history
 
 
 def collect_files(attachments, root, claim_id):
@@ -268,7 +312,7 @@ def collect_files(attachments, root, claim_id):
         except (OSError, ValueError, ElementTree.ParseError) as error:
             code = "extraction_failed" if item.role == "repair_quote" else "low_quality"
             issues.append({"path": item.path, "code": code, "detail": str(error)})
-    selected, superseded = select_quote(quotes)
+    selected, superseded = select_quote(quotes, claim_id)
     if selected is not None:
         source, digest, fields, size = selected
         for key, value in fields.items():
@@ -276,22 +320,24 @@ def collect_files(attachments, root, claim_id):
                 fact, page = value
                 evidence(store, f"ev-quote-{key}", "pdf", f"{source}#page={page}",
                          f"Quote {key}", fact, sha256=digest, role="repair_quote", size_bytes=size)
-        if superseded is not None:
-            prior_path, prior_hash, prior_fields, prior_size = superseded
-            reference, page = prior_fields["reference"]
-            evidence(store, "ev-quote-superseded-reference", "pdf", f"{prior_path}#page={page}",
-                     "Reference of the superseded quote", reference, sha256=prior_hash, role="repair_quote",
-                     size_bytes=prior_size)
-    elif len(quotes) > 1:
-        issues.append({"code": "ambiguous_quote", "detail": "No authoritative quote revision"})
+        for index, (prior_path, prior_hash, prior_fields, prior_size) in enumerate(superseded, 1):
+            for key in ("reference", "replaces"):
+                if prior_fields[key] is not None:
+                    value, page = prior_fields[key]
+                    suffix = "" if index == 1 else f"-{index}"
+                    evidence(store, f"ev-quote-superseded-{key}{suffix}", "pdf", f"{prior_path}#page={page}",
+                             f"Superseded quote {key}", value, sha256=prior_hash, role="repair_quote",
+                             size_bytes=prior_size)
+    elif quotes:
+        issues.append({"code": "ambiguous_quote", "detail": "Quote identity or revision history is unresolved"})
     return store["evidences"], issues
 
 
 def audit_evidence(entries, issues):
     values = {key: entry["attributes"]["value"] for key, entry in entries.items()}
     if values.get("ev-form-type") == "mechanical_failure":
-        return [], []
-    signals, signal_refs = [], []
+        return [], [], []
+    signals, signal_refs, review_refs = [], [], []
 
     def flag(message, *keys):
         signals.append(message)
@@ -311,6 +357,15 @@ def audit_evidence(entries, issues):
         form_key, quote_key = f"ev-form-{field}", f"ev-quote-{field}"
         if form_key in values and quote_key in values and values[form_key] != values[quote_key]:
             flag(message, form_key, quote_key)
+    reported = values.get("ev-form-damage")
+    repair_pages = [key for key in values if key.startswith("ev-quote-damage-")]
+    if reported and repair_pages:
+        comparison = compare_damage(reported, [part for key in repair_pages for part in values[key]])
+        if comparison == "contradiction":
+            flag("Declared damage conflicts with quoted repairs", "ev-form-damage", *repair_pages)
+        elif comparison == "unverified":
+            issues.append("unverified_damage_scope")
+            review_refs.extend(("ev-form-damage", *repair_pages))
     comparable_key = "ev-quote-net" if values.get("ev-form-tax-basis") == "net" else "ev-quote-amount"
     comparable = money(values.get(comparable_key))
     preliminary = (values.get("ev-form-amount-status") == "preliminary"
@@ -320,7 +375,7 @@ def audit_evidence(entries, issues):
     if declared is not None and comparable is not None and not preliminary:
         if abs(declared - comparable) > max(100, comparable * Decimal("0.20")):
             flag("Declared amount and quote materially differ", "ev-form-amount", comparable_key)
-    return signals, signal_refs
+    return signals, signal_refs, review_refs
 
 
 def arbitrate(store):
@@ -348,17 +403,19 @@ def arbitrate(store):
         refs = ["ev-audit", *get("ev-audit")["signal_evidence"], "C-01", "C-04"]
     elif store["consistency"]["issues"]:
         decision, route, reason = "undetermined", "human_review", "missing_evidence"
-        refs = ["ev-audit", "C-03"]
+        refs = ["ev-audit", *get("ev-audit").get("review_evidence", []), "C-03"]
     else:
         decision, route, reason = "covered", "automatic", "covered_collision"
         refs = ["ev-form-type", "ev-form-date", "ev-policy", "ev-quote-amount", "C-01", "C-05"]
         for paired in (
-            ("ev-quote-reference", "ev-quote-replaces", "ev-quote-superseded-reference"),
             ("ev-form-amount-status", "ev-quote-prior-amount"),
             ("ev-form-tax-basis", "ev-quote-net", "ev-quote-tax"),
         ):
             if all(key in entries for key in paired):
                 refs.extend(paired)
+        if "ev-quote-superseded-reference" in entries:
+            refs.extend(("ev-quote-reference", "ev-quote-replaces"))
+            refs.extend(key for key in entries if key.startswith("ev-quote-superseded-"))
         cap = money(policy.get("cap_eur"))
         eligible = quote if cap is None else min(quote, cap)
         payout = str(max(Decimal(0), eligible - money(policy["deductible_eur"])).quantize(
@@ -474,12 +531,12 @@ def build_policy_evidence(policy, store):
 def finalize_audit(store, issues):
     entries = get_entries(store)
     issues = list(issues)
-    signals, signal_refs = audit_evidence(entries, issues)
+    signals, signal_refs, review_refs = audit_evidence(entries, issues)
     missing = [name for key, name in (("ev-form-date", "incident date"),
                                       ("ev-form-type", "incident type"), ("ev-quote-amount", "repair quote"))
                if key not in entries]
     evidence(store, "ev-audit", "form", "audit#material-facts", "Consistency and completeness review",
-             {"missing": missing, "signal_evidence": signal_refs, "issues": issues})
+             {"missing": missing, "signal_evidence": signal_refs, "review_evidence": review_refs, "issues": issues})
     store["fraud"] = {"score": 0.12 if not signals else min(0.95, 0.65 + 0.1 * len(signals)),
                       "signals": signals}
     store["consistency"] = {"status": "inconsistent" if signals else "ambiguous" if missing or issues else "consistent",

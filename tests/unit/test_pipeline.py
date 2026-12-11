@@ -181,6 +181,68 @@ def test_supersession_requires_an_exact_reference_link(tmp_path, older_reference
         assert decision["eligible_amount_eur"] == "680.25"
 
 
+@pytest.mark.parametrize("description, work, route", [
+    ("Hail damage confined to the roof. Mirrors intact.",
+     "Replace passenger-side mirror glass only.", "fraud_review"),
+    ("Left door dented but the right headlight is intact.",
+     "Replace right headlight.", "fraud_review"),
+    ("The left door was dented.",
+     "Straighten the right door.", "human_review"),
+    ("The left mirror was intact.",
+     "Replace mirror glass.", "human_review"),
+    ("Windshield intact. Hood dented.",
+     "Inspect windshield and straighten hood. No need to replace windshield.", "automatic"),
+    ("Hood dented and windshield intact.",
+     "Straighten hood and no need to replace windshield.", "automatic"),
+])
+def test_repair_items_are_compared_with_the_claim_description(tmp_path, description, work, route):
+    claim = claim_with_quotes(tmp_path, f"Work described: {work}\nTotal TTC: 800.25 EUR\n")
+    claim["claim"]["incident"]["description"] = description
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == route
+    if route != "automatic":
+        assert decision["eligible_amount_eur"] is None
+        assert {"ev-form-damage", "ev-quote-damage-1"}.issubset(decision["citations"])
+
+
+def test_grand_total_with_vat_qualifier_and_estimate_date(tmp_path):
+    claim = claim_with_quotes(
+        tmp_path, "Previous grand total: 690 EUR\nTotal HT: 650.25 EUR\nTVA: 150 EUR\n"
+                  "Grand total (VAT incl.): 800.25 EUR\nEstimate date: 2025-03-02\n",
+    )
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "automatic"
+    assert decision["eligible_amount_eur"] == "680.25"
+
+
+def test_complete_revision_chain_uses_current_quote_and_cites_history(tmp_path):
+    claim = claim_with_quotes(
+        tmp_path,
+        "Reference G8 V3. Cancels and replaces G8 V2.\nTotal TTC: 800.25 EUR\n",
+        "Reference G8 V1\nTotal TTC: 650 EUR\n",
+        "Reference G8 V2. Cancels and replaces G8 V1.\nTotal TTC: 790 EUR\n",
+    )
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "automatic"
+    assert decision["eligible_amount_eur"] == "680.25"
+    assert {"ev-quote-reference", "ev-quote-replaces", "ev-quote-superseded-reference",
+            "ev-quote-superseded-replaces", "ev-quote-superseded-reference-2"}.issubset(decision["citations"])
+
+
+@pytest.mark.parametrize("references", [
+    ("G8 V2. Supersedes G8 V1.",),
+    ("G8 V1", "G8 V2. Supersedes G8 V1.", "G8 V3. Supersedes G8 V1."),
+    ("G8 V1. Supersedes G8 V2.", "G8 V2. Supersedes G8 V1."),
+    ("G8 V1\nVehicle ID: UNIT-CAR-1", "G8 V2. Supersedes G8 V1.\nVehicle ID: UNIT-CAR-2"),
+    ("G8 V1\nClaim ID: ANOTHER-CLAIM", "G8 V2. Supersedes G8 V1."),
+])
+def test_unresolved_revision_history_goes_to_review(tmp_path, references):
+    claim = claim_with_quotes(tmp_path, *(f"Reference {ref}\nTotal TTC: 800.25 EUR\n" for ref in references))
+    decision = process(claim, tmp_path)["decision"]
+    assert decision["route"] == "human_review"
+    assert decision["eligible_amount_eur"] is None
+
+
 @pytest.mark.parametrize("quote_text, date_text, route", [
     ("Total including VAT: 800.25 EUR\nQuote date: 2025-03-16\n", "14/03/2025", "automatic"),
     ("Total TTC: 800,25 €\nDate du devis: 2025-03-16\n", "2025-03-14", "automatic"),
