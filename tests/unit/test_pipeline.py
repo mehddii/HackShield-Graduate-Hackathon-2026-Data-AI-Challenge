@@ -1,11 +1,14 @@
 import hashlib
 import io
+from time import sleep
 
 import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from vericlaim.pipeline import parse_quote, process, release
+from vericlaim.pipeline import contract_sections, parse_quote, prepare_bundle, process, release
+from vericlaim.ranking import rank_clauses
+from vericlaim.stages import StageWorker
 
 
 POLICY = {"policy_id": "LOCAL-AUTO", "effective_from": "2025-03-01", "effective_to": "2025-10-31",
@@ -196,3 +199,70 @@ def test_mechanical_exclusion_does_not_use_irrelevant_quote_amount_for_fraud(tmp
     assert decision["route"] == "automatic"
     assert "C-02" in decision["citations"]
     assert decision["fraud_signals"] == []
+
+
+def test_strict_manifest_and_attachment_provenance(tmp_path):
+    payload = claim_with_quotes(tmp_path, "Total TTC: 800.25 EUR\nDate du devis: 2025-03-02\n")
+    assert process(payload, tmp_path, require_manifest=True)["error"] == "invalid_input"
+    canonical = prepare_bundle(payload, tmp_path)
+    upload = canonical["manifest"]["attachments"][0]
+    assert upload["role"] == "repair_quote"
+    assert upload["size_bytes"] == (tmp_path / upload["path"]).stat().st_size
+    assert upload["sha256"] == hashlib.sha256((tmp_path / upload["path"]).read_bytes()).hexdigest()
+    result = process(canonical, tmp_path, require_manifest=True)
+    assert result["manifest_origin"] == "submitted"
+    assert result["decision"]["eligible_amount_eur"] == "680.25"
+    assert [stage["stage"] for stage in result["stages"]] == [
+        "intake", "form", "repair_quote", "audit", "policy_retrieval", "arbiter", "release"
+    ]
+
+
+@pytest.mark.parametrize("field, value", [("size_bytes", 1), ("sha256", "0" * 64), ("role", "damage_photo")])
+def test_manifest_integrity_failure_has_structured_diagnostics(tmp_path, field, value):
+    payload = claim_with_quotes(tmp_path, "Total TTC: 800.25 EUR\nDate du devis: 2025-03-02\n")
+    canonical = prepare_bundle(payload, tmp_path)
+    canonical["manifest"]["attachments"][0][field] = value
+    result = process(canonical, tmp_path, require_manifest=True)
+    assert result["decision"]["route"] == "human_review"
+    assert result["input_issues"] == ["invalid_input"]
+    specialist = next(stage for stage in result["stages"] if stage["stage"] in {"repair_quote", "damage_image"})
+    assert specialist["status"] == "degraded"
+    assert specialist["issues"][0]["code"] == "invalid_input"
+
+
+def test_manifest_field_required(tmp_path):
+    payload = claim_with_quotes(tmp_path, "Total TTC: 800.25 EUR\nDate du devis: 2025-03-02\n")
+    canonical = prepare_bundle(payload, tmp_path)
+    del canonical["manifest"]["attachments"][0]["size_bytes"]
+    result = process(canonical, tmp_path, require_manifest=True)
+    assert result["error"] == "invalid_input"
+    assert result["stages"][0]["attempts"] == 1
+
+
+def test_stage_timeout_retries_and_reaps_each_attempt():
+    with StageWorker({"form": 0.05}) as worker:
+        result = worker.run("form", sleep, 5)
+        assert (result.code, result.attempts) == ("stage_timeout", 2)
+        assert worker.process is None
+        assert worker.run("audit", len, [1, 2]).value == 2
+
+
+def test_quote_worker_timeout_degrades_to_review(tmp_path):
+    payload = claim_with_quotes(tmp_path, "Total TTC: 800.25 EUR\nDate du devis: 2025-03-02\n")
+    result = process(prepare_bundle(payload, tmp_path), tmp_path, require_manifest=True,
+                     timeouts={"repair_quote": 0.02})
+    stage = next(row for row in result["stages"] if row["stage"] == "repair_quote")
+    assert stage["attempts"] == 2 and stage["code"] == "stage_timeout"
+    assert result["decision"]["route"] == "human_review"
+
+
+def test_qwen_clause_ranking_uses_frozen_vectors():
+    clauses, _ = contract_sections()
+    mechanical = rank_clauses(clauses, ["mechanical"])
+    collision = rank_clauses(clauses, ["collision", "payment"])
+    assert mechanical["model"] == "Qwen/Qwen3-Embedding-0.6B"
+    assert mechanical["clauses"][0]["clause"] == "C-02"
+    assert mechanical["clauses"] != collision["clauses"]
+    assert {row["clause"] for row in collision["clauses"]} == set(clauses)
+    with pytest.raises(ValueError, match="does not match"):
+        rank_clauses({**clauses, "C-01": "Different policy text"}, ["collision"])

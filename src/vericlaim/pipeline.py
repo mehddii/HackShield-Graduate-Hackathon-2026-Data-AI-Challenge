@@ -1,22 +1,27 @@
 """Validate uploads, collect evidence, and make a release-checked coverage decision."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import io
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 from xml.etree import ElementTree
 
 from jsonschema import Draft202012Validator
 from pydantic import BaseModel, Field
 
+from .intake import IntakeFailure, validate_manifest, verified_attachment
+from .ranking import rank_clauses
+from .stages import StageWorker
+
 
 REPO = Path(__file__).resolve().parents[2]
 SCHEMA = REPO / "contracts/evidence-store.schema.json"
 CONTRACT = REPO / "data/synthetic-dataset/contracts/auto-policy-synthetic.md"
-MAX_FILE = 20 * 1024 * 1024
 EURO_AMOUNT = (
     r"((?:\d+|\d{1,3}(?P<separator>[ \u00a0\u202f])\d{3}(?:(?P=separator)\d{3})*)(?:[.,]\d+)?)"
     r"[ \t\u00a0\u202f]*(?:EUR|€)(?=[\s.!]|$)"
@@ -57,18 +62,10 @@ DECLARED_AMOUNT_PHRASE = (
 )
 
 
-class Attachment(BaseModel):
-    path: str
-    type: str
-    role: str | None = None
-    sha256: str | None = None
-
-
 class Claim(BaseModel):
     claim_id: str = Field(min_length=1)
     incident: dict
     estimated_amount_eur: str | int | float | None = None
-    attachments: list[Attachment] = Field(default_factory=list)
 
 
 class Policy(BaseModel):
@@ -244,60 +241,49 @@ def select_quote(quotes):
     return None, None
 
 
-def collect_files(claim, root, store):
+def collect_files(attachments, root, claim_id):
+    store = {"claim_id": claim_id, "evidences": []}
     issues, quotes, hashes = [], [], set()
-    for item in claim.attachments:
-        relative = PurePosixPath(item.path.replace("\\", "/"))
-        path = (root / relative).resolve()
-        if relative.is_absolute() or ".." in relative.parts or not path.is_relative_to(root):
-            issues.append("invalid_input")
-            continue
-        if not path.is_file():
-            issues.append("missing_attachment")
-            continue
+    for item in attachments:
         try:
-            if path.stat().st_size > MAX_FILE:
-                raise ValueError("Attachment too large")
-            data = path.read_bytes()
-            digest = hashlib.sha256(data).hexdigest()
-            if item.sha256 is not None and item.sha256.casefold() != digest:
-                issues.append("invalid_input")
-                continue
+            relative, suffix, digest, data = verified_attachment(item, root)
             if digest in hashes:
                 continue
             hashes.add(digest)
-            if item.type == "image" and path.suffix.casefold() == ".svg":
+            if item.role == "damage_photo":
                 if ElementTree.fromstring(data).tag.rsplit("}", 1)[-1] != "svg":
                     raise ValueError("Invalid SVG root")
-                evidence(store, f"ev-image-{digest[:16]}", "image", relative.as_posix(),
+                evidence(store, f"ev-image-{digest[:16]}", "image", relative,
                          "Readable synthetic SVG received", "readable_svg", sha256=digest,
-                         role="integration_fixture")
-            elif item.type in {"pdf", "text"} and item.role in {None, "repair_quote"}:
-                fields, ambiguous = parse_quote(data, path.suffix.casefold())
-                if ambiguous:
-                    issues.append("ambiguous_quote")
-                else:
-                    quotes.append((relative.as_posix(), digest, fields))
+                         role=item.role, size_bytes=item.size_bytes, scope="integration_fixture")
             else:
-                issues.append("invalid_input")
-        except (OSError, ValueError, ElementTree.ParseError):
-            issues.append("extraction_failed" if item.type in {"pdf", "text"} else "low_quality")
+                fields, ambiguous = parse_quote(data, suffix)
+                if ambiguous:
+                    issues.append({"path": relative, "code": "ambiguous_quote", "detail": "Competing quote fields"})
+                else:
+                    quotes.append((relative, digest, fields, item.size_bytes))
+        except IntakeFailure as error:
+            issues.append({"path": item.path, "code": error.code, "detail": str(error)})
+        except (OSError, ValueError, ElementTree.ParseError) as error:
+            code = "extraction_failed" if item.role == "repair_quote" else "low_quality"
+            issues.append({"path": item.path, "code": code, "detail": str(error)})
     selected, superseded = select_quote(quotes)
     if selected is not None:
-        source, digest, fields = selected
+        source, digest, fields, size = selected
         for key, value in fields.items():
             if value is not None:
                 fact, page = value
                 evidence(store, f"ev-quote-{key}", "pdf", f"{source}#page={page}",
-                         f"Quote {key}", fact, sha256=digest, role="repair_quote")
+                         f"Quote {key}", fact, sha256=digest, role="repair_quote", size_bytes=size)
         if superseded is not None:
-            prior_path, prior_hash, prior_fields = superseded
+            prior_path, prior_hash, prior_fields, prior_size = superseded
             reference, page = prior_fields["reference"]
             evidence(store, "ev-quote-superseded-reference", "pdf", f"{prior_path}#page={page}",
-                     "Reference of the superseded quote", reference, sha256=prior_hash, role="repair_quote")
+                     "Reference of the superseded quote", reference, sha256=prior_hash, role="repair_quote",
+                     size_bytes=prior_size)
     elif len(quotes) > 1:
-        issues.append("ambiguous_quote")
-    return issues
+        issues.append({"code": "ambiguous_quote", "detail": "No authoritative quote revision"})
+    return store["evidences"], issues
 
 
 def audit_evidence(entries, issues):
@@ -425,7 +411,7 @@ def letter(store, decision):
     return {"kind": "review_notice", "text": "Your claim needs further review."}
 
 
-def process(payload, root):
+def intake_claim(payload, root, require_manifest):
     if not isinstance(payload, dict):
         raise ValueError("Expected a bundle object")
     claim = Claim.model_validate(payload.get("claim"))
@@ -434,16 +420,59 @@ def process(payload, root):
             or (policy.cap_eur is not None and money(policy.cap_eur) is None)
             or payload["claim"].get("policy_id", policy.policy_id) != policy.policy_id):
         raise ValueError("Invalid or mismatched policy")
-    clauses, version = contract_sections()
-    store = {"claim_id": claim.claim_id, "domain": "auto", "evidences": []}
+    manifest, issues, origin = validate_manifest(payload, root, require_manifest)
+    return claim, policy, manifest, issues, origin
+
+
+def prepare_bundle(payload, root):
+    _, _, manifest, issues, _ = intake_claim(payload, root.resolve(), False)
+    if issues:
+        return {"error": "invalid_input", "detail": "Could not build an attachment manifest",
+                "attachment_failures": issues}
+    claim = {key: value for key, value in payload["claim"].items() if key != "attachments"}
+    return {"claim": claim, "policy": payload["policy"], "manifest": manifest.model_dump(mode="json")}
+
+
+def form_fragment(claim):
+    store = {"claim_id": claim.claim_id, "evidences": []}
     collect_form(claim, store)
-    issues = collect_files(claim, root, store)
+    return store["evidences"]
+
+
+def build_policy_evidence(policy, store):
+    clauses, version = contract_sections()
     evidence(store, "ev-policy", "contract", f"policy.json#{policy.policy_id}",
              "Applicable policy", policy.model_dump(mode="json"), version=version)
     for clause, text in clauses.items():
         evidence(store, f"ev-contract-{clause.lower()}", "contract", f"auto-policy-synthetic.md#{clause}",
                  text.strip(), clause, version=version)
+    values = get_entries(store)
+    kind = values.get("ev-form-type", {}).get("attributes", {}).get("value")
+    day = values.get("ev-form-date", {}).get("attributes", {}).get("value")
+    if kind == "mechanical_failure":
+        contexts = ["mechanical"]
+    elif kind == "collision" and day and ("collision_damage" not in policy.coverage
+            or not policy.effective_from.isoformat() <= day <= policy.effective_to.isoformat()):
+        contexts = ["coverage_period", "collision"]
+    elif store["fraud"]["signals"]:
+        contexts = ["contradiction", "collision"]
+    elif store["consistency"]["issues"] or values["ev-audit"]["attributes"]["value"]["missing"]:
+        contexts = ["evidence"]
+    else:
+        contexts = ["collision", "payment"]
+    try:
+        ranking = rank_clauses(clauses, contexts)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        ranking = {"code": "embedding_index_unavailable", "detail": str(error)}
+        store["consistency"]["issues"].append("embedding_index_unavailable")
+        if store["consistency"]["status"] == "consistent":
+            store["consistency"]["status"] = "ambiguous"
+    return store, ranking
+
+
+def finalize_audit(store, issues):
     entries = get_entries(store)
+    issues = list(issues)
     signals, signal_refs = audit_evidence(entries, issues)
     missing = [name for key, name in (("ev-form-date", "incident date"),
                                       ("ev-form-type", "incident type"), ("ev-quote-amount", "repair quote"))
@@ -454,5 +483,76 @@ def process(payload, root):
                       "signals": signals}
     store["consistency"] = {"status": "inconsistent" if signals else "ambiguous" if missing or issues else "consistent",
                             "issues": sorted(set(issues)) + signals}
+    return store, sorted(set(issues))
+
+
+def isolated_decision(store):
     check_store(store)
-    return {"evidence_store": store, "input_issues": sorted(set(issues)), **release(store, arbitrate(store))}
+    return arbitrate(store)
+
+
+def process(payload, root, *, require_manifest=False, timeouts=None):
+    """Validate, extract independent evidence concurrently, and release via a blind worker."""
+    diagnostics = []
+
+    def note(result):
+        diagnostics.append(result.diagnostic())
+        return result
+
+    def failed(result):
+        return {"error": result.code, "detail": result.detail, "stages": diagnostics}
+
+    with StageWorker(timeouts) as control:
+        intake = note(control.run("intake", intake_claim, payload, root.resolve(), require_manifest))
+        if intake.code:
+            return failed(intake)
+        claim, policy, manifest, intake_failures, origin = intake.value
+        attachment_failures = list(intake_failures)
+        if intake_failures:
+            diagnostics[0].update(status="degraded", issues=intake_failures)
+        store = {"claim_id": claim.claim_id, "domain": "auto", "evidences": []}
+        with ExitStack() as stack, ThreadPoolExecutor(max_workers=3) as pool:
+            jobs = [pool.submit(control.run, "form", form_fragment, claim)]
+            for role, stage in (("repair_quote", "repair_quote"), ("damage_photo", "damage_image")):
+                files = [item for item in manifest.attachments if item.role == role]
+                if files:
+                    specialist = stack.enter_context(StageWorker(timeouts))
+                    jobs.append(pool.submit(specialist.run, stage, collect_files, files, root.resolve(), claim.claim_id))
+            for job in jobs:
+                fragment = job.result()
+                diagnostic = fragment.diagnostic()
+                diagnostics.append(diagnostic)
+                if fragment.code:
+                    attachment_failures.append({"stage": fragment.stage, "code": fragment.code, "detail": fragment.detail})
+                elif fragment.stage == "form":
+                    store["evidences"].extend(fragment.value)
+                else:
+                    records, issues = fragment.value
+                    store["evidences"].extend(records)
+                    attachment_failures.extend(issues)
+                    if issues:
+                        diagnostic.update(status="degraded", issues=issues)
+        issues = sorted({item["code"] for item in attachment_failures})
+        audit = note(control.run("audit", finalize_audit, store, issues))
+        if audit.code:
+            return failed(audit)
+        audited_store, issues = audit.value
+        policy_result = note(control.run("policy_retrieval", build_policy_evidence, policy, audited_store))
+        if policy_result.code:
+            return failed(policy_result)
+        store, ranking = policy_result.value
+        if "code" in ranking:
+            diagnostics[-1].update(status="degraded", **ranking)
+
+    with StageWorker(timeouts) as blind:
+        draft = note(blind.run("arbiter", isolated_decision, store))
+        if draft.code:
+            return failed(draft)
+        result = note(blind.run("release", release, store, draft.value))
+        if result.code:
+            return failed(result)
+        if result.value.get("error"):
+            diagnostics[-1].update(status="failed", code=result.value["error"])
+    return {"evidence_store": store, "input_issues": issues, "attachment_failures": attachment_failures,
+            "manifest": manifest.model_dump(mode="json"), "manifest_origin": origin, "policy_ranking": ranking,
+            "stages": diagnostics, **result.value}

@@ -12,10 +12,21 @@ Sous PowerShell, depuis ce dépôt et avec Python 3.11 ou supérieur :
 python -m pip install -r requirements.txt
 $env:PYTHONPATH = (Resolve-Path src).Path
 python -m pytest -q tests/unit
-python -m vericlaim run C:\chemin\vers\bundle.json
+python -m vericlaim run C:\chemin\vers\bundle.json --require-manifest
 ```
 
-Le fichier `bundle.json` contient les objets `claim` et `policy`. La déclaration suit les champs du pack synthétique. Remplacez ses références de pièces par des objets `{"type": "pdf", "path": "devis.txt"}` ou `{"type": "image", "path": "dommage.svg"}`. Les chemins sont relatifs au fichier et peuvent porter un champ `sha256` à contrôler. La police reprend la structure de `data/synthetic-dataset/policies.json`. Le résultat contient la décision, la lettre, l'EvidenceStore et les erreurs d'extraction.
+Le fichier `bundle.json` contient les objets `claim`, `policy` et `manifest`. Le manifeste contient le même `claim_id` et les pièces avec `path`, `type`, `role`, `size_bytes` et `sha256`. Les chemins sont relatifs au dossier du dossier JSON. Les rôles pris en charge sont `repair_quote` et `damage_photo`. Le pipeline vérifie le type, la taille et l'empreinte avant d'extraire une pièce. Le contrat JSON se trouve dans `contracts/claim-manifest.schema.json`.
+
+Pour convertir une déclaration historique qui contient `claim.attachments`, conservez le nouveau JSON à côté de l'ancien. Le mode sans `--require-manifest` reste disponible pour les anciens appels et construit le même manifeste avant l'extraction.
+
+```powershell
+python -m vericlaim manifest C:\chemin\vers\ancienne-declaration.json |
+  Set-Content -Encoding UTF8 C:\chemin\vers\bundle.json
+```
+
+La sortie contient la décision, la lettre, l'EvidenceStore, les incidents par pièce et les états des étapes. Les extracteurs du formulaire, des devis et des SVG s'exécutent indépendamment. Chaque étape possède un délai et au plus deux tentatives en cas de panne opérationnelle. Les erreurs de validation sont rapportées dès la première tentative. Un processus séparé reçoit l'EvidenceStore pour arbitrer.
+
+Le classement des clauses calcule la similarité cosinus avec les embeddings Qwen3 pré-calculés des clauses et des contextes structurés du produit. L'index est lié par SHA-256 au texte du contrat embarqué. Le moteur peut classer les clauses sans réseau à l'exécution. Les règles de couverture évaluent toujours les clauses applicables, quelle que soit leur place dans le classement.
 
 La démo lit les devis texte ou les PDF avec texte incorporé. Elle contrôle les SVG du kit sans déduire de dommages de leurs légendes. Le benchmark et le superviseur Windows résident à côté de ce dépôt dans le dossier `autoresearch` du workspace.
 
