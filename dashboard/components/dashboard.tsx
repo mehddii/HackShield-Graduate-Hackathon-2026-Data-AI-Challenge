@@ -1,17 +1,17 @@
 "use client"
 
-import { Search, Upload as UploadIcon } from "lucide-react"
+import { Plus, ScanText, Search, Upload as UploadIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { DecisionBadge, default as Review } from "./review"
 import Evaluation from "./evaluation"
 import Upload from "./upload"
-import { sampleClaim } from "./sample"
+import { sampleClaim, scannedSampleClaim } from "./sample"
 import { routeLabels, score } from "./claims"
-import type { Bundle, ClaimResult, Failure, Run } from "./claims"
+import type { Bundle, ClaimDraft, ClaimResult, Failure, Run } from "./claims"
 
 const filters = ["All", "Automatic", "Review", "Fraud Review", "Declined"] as const
 type Filter = typeof filters[number]
-type Draft = { bundle: Bundle; files: Record<string, File> }
+type UploadChoice = { mode: "new" | "bundle"; draft?: ClaimDraft }
 
 export default function Dashboard() {
   const [view, setView] = useState<"Review" | "Evaluation">("Review")
@@ -19,7 +19,7 @@ export default function Dashboard() {
   const [activeId, setActiveId] = useState<number>()
   const [filter, setFilter] = useState<Filter>("All")
   const [query, setQuery] = useState("")
-  const [upload, setUpload] = useState<Draft | true>()
+  const [upload, setUpload] = useState<UploadChoice>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure>()
   const search = useRef<HTMLInputElement>(null)
@@ -73,17 +73,19 @@ export default function Dashboard() {
     }
   }
 
-  async function runDirect(action: () => Promise<Draft> | Draft) {
+  async function runDirect(action: (signal: AbortSignal) => Promise<ClaimDraft> | ClaimDraft) {
     if (controller.current) return
     const attempt = new AbortController()
     controller.current = attempt
     setBusy(true)
     setFailure(undefined)
     try {
-      const { bundle, files } = await action()
+      const { bundle, files } = await action(attempt.signal)
       setFailure(await evaluate(bundle, files, attempt.signal))
-    } catch {
-      setFailure({ text: "Could not prepare the claim bundle.", stages: [] })
+    } catch (error) {
+      if (!attempt.signal.aborted) {
+        setFailure({ text: error instanceof Error ? error.message : "Could not prepare the claim bundle.", stages: [] })
+      }
     } finally {
       controller.current = null
       setBusy(false)
@@ -96,9 +98,9 @@ export default function Dashboard() {
     setFailure(undefined)
   }
 
-  function openUpload() {
+  function openUpload(mode: UploadChoice["mode"]) {
     setFailure(undefined)
-    setUpload(true)
+    setUpload({ mode })
   }
 
   function rerunWithoutQuote() {
@@ -146,19 +148,23 @@ export default function Dashboard() {
           )}
           {!visible.length && <p className="muted">{runs.length ? "No claims match this filter." : "No claims in this session."}</p>}
         </div>
-        <button className="button primary queue-upload" disabled={busy} onClick={openUpload}><UploadIcon className="ui-icon" aria-hidden="true" /> Upload claim</button>
+        {active && <button className="button queue-upload" disabled={busy} onClick={() => void runDirect(scannedSampleClaim)}>
+          <ScanText className="ui-icon" aria-hidden="true" /> Run scanned PDF sample
+        </button>}
+        <button className="button queue-upload" disabled={busy} onClick={() => openUpload("bundle")}><UploadIcon className="ui-icon" aria-hidden="true" /> Upload claim</button>
+        <button className="button primary queue-upload" disabled={busy} onClick={() => openUpload("new")}><Plus className="ui-icon" aria-hidden="true" /> New claim</button>
       </aside>
 
       <div className="review-area" hidden={view !== "Review"}>
         <Review key={activeId ?? "empty"} run={active}
           move={(by) => { const next = visible[activeIndex + by]; if (next) select(next.id) }}
           hasPrevious={activeIndex > 0} hasNext={activeIndex >= 0 && activeIndex < visible.length - 1}
-          onAdd={() => { if (active) setUpload({ bundle: active.bundle, files: active.files }) }}
-          onDegrade={rerunWithoutQuote} busy={busy} onUpload={openUpload}
-          onSample={() => void runDirect(sampleClaim)} />
+          onAdd={() => { if (active) setUpload({ mode: "bundle", draft: { bundle: active.bundle, files: active.files } }) }}
+          onDegrade={rerunWithoutQuote} busy={busy} onNew={() => openUpload("new")}
+          onSample={() => void runDirect(sampleClaim)} onScannedSample={() => void runDirect(scannedSampleClaim)} />
       </div>
       <div className="evaluation-area" hidden={view !== "Evaluation"}><Evaluation /></div>
     </div>
-    {upload && <Upload draft={upload === true ? undefined : upload} submit={evaluate} onClose={() => setUpload(undefined)} />}
+    {upload && <Upload mode={upload.mode} draft={upload.draft} submit={evaluate} onClose={() => setUpload(undefined)} />}
   </div>
 }

@@ -2,7 +2,7 @@
 
 import {
   AudioLines, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX,
-  Download, ExternalLink, FileText, Image, Info, Play, Plus, Upload,
+  Download, ExternalLink, FileText, Image, Info, Play, Plus, ScanText,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
@@ -51,7 +51,13 @@ function AttachmentPreview({ file, type, anchor }: { file: File; type: string; a
   if (!url) return <p className="muted">Preview is unavailable for this file type.</p>
   if (type === "pdf") {
     const page = /^page=([1-9]\d*)/.exec(anchor ?? "")?.[1]
-    return <iframe className="pdf-preview" src={page ? `${url}#page=${page}` : url} title="Repair quote PDF" />
+    const source = page ? `${url}#page=${page}` : url
+    return <>
+      <a className="button compact pdf-open" href={source} target="_blank" rel="noopener noreferrer">
+        <ExternalLink className="ui-icon" aria-hidden="true" /> Open PDF in new tab
+      </a>
+      <iframe className="pdf-preview" src={source} title="Repair quote PDF" />
+    </>
   }
   if (["mp3", "m4a", "ogg", "wav"].includes(type)) return <audio controls src={url} />
   return <img className="preview-image" src={url} alt={file.name} />
@@ -110,10 +116,10 @@ function Sources({ run, selected, onSelect, tab, setTab }: {
 }
 
 export default function Review({
-  run, move, hasPrevious, hasNext, onAdd, onDegrade, busy, onSample, onUpload,
+  run, move, hasPrevious, hasNext, onAdd, onDegrade, busy, onSample, onScannedSample, onNew,
 }: {
   run?: Run; move: (direction: number) => void; hasPrevious: boolean; hasNext: boolean
-  onAdd: () => void; onDegrade: () => void; busy: boolean; onSample: () => void; onUpload: () => void
+  onAdd: () => void; onDegrade: () => void; busy: boolean; onSample: () => void; onScannedSample: () => void; onNew: () => void
 }) {
   const [selectedId, setSelectedId] = useState<string>()
   const [tab, setTab] = useState<SourceTab>("Source")
@@ -244,10 +250,11 @@ export default function Review({
         </details>
       </> : <section className="card empty">
         <h1>Review a claim</h1>
-        <p className="muted">Upload a JSON bundle and its attachments to inspect the decision, evidence and pipeline stages.</p>
+        <p className="muted">Enter the incident and policy details, then attach the garage repair estimate if you have it.</p>
         <div className="row">
-          <button className="button primary" disabled={busy} onClick={onUpload}><Upload className="ui-icon" aria-hidden="true" /> Upload claim</button>
+          <button className="button primary" disabled={busy} onClick={onNew}><Plus className="ui-icon" aria-hidden="true" /> New claim</button>
           <button className="button" disabled={busy} onClick={onSample}><Play className="ui-icon" aria-hidden="true" /> Run sample claim</button>
+          <button className="button" disabled={busy} onClick={onScannedSample}><ScanText className="ui-icon" aria-hidden="true" /> Run scanned PDF sample</button>
         </div>
       </section>}
     </main>

@@ -23,7 +23,11 @@ Open [localhost:3000](http://localhost:3000). Set `VERICLAIM_API_URL` in the Nex
 
 ## Review
 
-Choose **Run sample claim** to send a synthetic claim to the real API, or **Upload claim** to provide a JSON bundle containing `claim`, `policy` and `manifest`. The picker lists the manifest paths, including paths with subdirectories. Pick the corresponding local file for each path. See the [manifest schema](../contracts/claim-manifest.schema.json) for the required size and SHA-256 fields.
+Choose **New claim** to enter the incident and policy details and optionally attach a garage estimate (PDF or text). The dashboard builds the claim JSON and computes the attachment checksum before submitting to FastAPI. File hashing requires localhost or HTTPS.
+
+**Run scanned PDF sample** submits a synthetic collision claim and an image-only PDF repair estimate through the same API. With OCR available, the sample yields a €835 payout and cites page 1 of the PDF. Use **Run sample claim** for a text estimate.
+
+Use **Upload claim** if you already have the JSON bundle. The picker lists the manifest paths, including paths with subdirectories. Pick the corresponding local file for each path. See the [manifest schema](../contracts/claim-manifest.schema.json) for the required fields.
 
 The queue shows runs for the current page session. Select a run to see its decision, stage diagnostics, evidence sources, citations and letter. Use **Add evidence** to replace or provide a declared attachment and rerun the claim. **Remove repair estimate and rerun** creates a second run without sending the estimate, so both results remain available. The dashboard displays the API's result and lets you download it. Reviewer approval and override would require a write endpoint.
 

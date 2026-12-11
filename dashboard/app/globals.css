@@ -24,7 +24,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 h1 { font-size: 23px; font-weight: 730; line-height: 1.25; }
 h2 { font-size: 15px; font-weight: 700; }
 h3 { font-size: 13px; font-weight: 650; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button, summary, select { cursor: pointer; }
 button:disabled { cursor: default; opacity: .56; }
 button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, .report-picker:focus-within {
@@ -191,6 +191,7 @@ ul { padding-inline-start: 19px; margin-block: 5px 0; }
 .source-paper h3 { margin-bottom: 8px; }
 .source-value { margin: 0; }
 .attributes { margin-top: 10px; font-size: 12px; }
+.pdf-open { margin-bottom: 8px; }
 .pdf-preview { display: block; width: 100%; height: 460px; border: 0; }
 .preview-image, audio { max-width: 100%; }
 .source-note { position: sticky; bottom: 0; margin-top: 12px; padding: 13px 15px; }
@@ -227,7 +228,22 @@ thead { background: #f6f6fa; }
 .upload-dialog footer { border-top: 1px solid var(--line); }
 .upload-body { display: grid; gap: 12px; padding: 15px; min-height: 0; overflow-y: auto; }
 .field { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
-.field input { width: 100%; }
+.field input, .field select, .field textarea { width: 100%; }
+.claim-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.field input:not([type="file"]), .field select, .field textarea {
+  min-width: 0;
+  min-height: 34px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.field textarea { resize: vertical; }
+.field textarea:focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+
+@media (max-width: 420px) {
+  .claim-fields { grid-template-columns: minmax(0, 1fr); }
+}
 fieldset { min-width: 0; margin: 0; display: grid; gap: 10px; border: 1px solid var(--line); border-radius: 8px; }
 legend { font-weight: 650; }
 .error { padding: 9px 12px; background: #fae8ec; color: #842033; overflow-wrap: anywhere; }

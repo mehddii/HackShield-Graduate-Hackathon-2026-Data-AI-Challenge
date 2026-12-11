@@ -46,7 +46,23 @@ export type ClaimResult = {
 }
 
 export type Failure = { text: string; stages: Stage[] }
-export type Run = { id: number; result: ClaimResult; bundle: Bundle; files: Record<string, File> }
+export type ClaimDraft = { bundle: Bundle; files: Record<string, File> }
+export type Run = ClaimDraft & { id: number; result: ClaimResult }
+
+export const maxAttachmentBytes = 20 * 1024 * 1024
+
+type ClaimInput = {
+  claim_id: string
+  incident: { date: string; type: string; description?: string }
+  estimated_amount_eur?: string
+}
+type PolicyInput = {
+  policy_id: string
+  effective_from: string
+  effective_to: string
+  coverage: string[]
+  deductible_eur: string
+}
 
 export const routeLabels = { automatic: "Automatic", human_review: "Review", fraud_review: "Fraud Review" }
 export const decisionLabels = { covered: "Covered", undetermined: "Undetermined", not_covered: "Not covered" }
@@ -83,6 +99,32 @@ export async function readBundle(file: File): Promise<Bundle> {
     description: [incident?.type, incident?.date].filter((value): value is string => typeof value === "string")
       .map(readable).join(" · "),
   }
+}
+
+export async function createClaimDraft(
+  claim: ClaimInput, policy: PolicyInput, quote?: File,
+): Promise<ClaimDraft> {
+  if (!claim.claim_id || !policy.policy_id) throw new Error("Enter a claim reference and policy number.")
+  if (policy.effective_from > policy.effective_to) throw new Error("Policy end date must be on or after its start date.")
+
+  const attachments = []
+  const files: Record<string, File> = {}
+  if (quote) {
+    const extension = quote.name.split(".").at(-1)?.toLowerCase()
+    if (extension !== "pdf" && extension !== "txt") throw new Error("Attach a PDF or text repair estimate.")
+    if (!quote.size || quote.size > maxAttachmentBytes) throw new Error("The repair estimate must be between 1 byte and 20 MiB.")
+    if (!globalThis.crypto?.subtle) throw new Error("Open the dashboard using localhost or HTTPS to attach a repair estimate.")
+
+    const path = `shop/quote.${extension}`
+    const digest = await crypto.subtle.digest("SHA-256", await quote.arrayBuffer())
+    const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+    attachments.push({ path, type: extension === "pdf" ? "pdf" : "text", role: "repair_quote", size_bytes: quote.size, sha256 })
+    files[path] = quote
+  }
+
+  const data = { claim, policy, manifest: { claim_id: claim.claim_id, attachments } }
+  const bundle = await readBundle(new File([JSON.stringify(data)], "claim.json", { type: "application/json" }))
+  return { bundle, files }
 }
 
 export function download(name: string, data: string, type: string) {
