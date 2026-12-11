@@ -111,7 +111,6 @@ export default function Dashboard() {
   return <div className="console">
     <header className="topbar">
       <div className="brand"><img src="/cerno.png" alt="" width={29} height={29} /><strong>Cerno</strong></div>
-      <div className="console-name">VeriClaim Review Console</div>
       <nav className="segmented" aria-label="Console views">
         {(["Review", "Evaluation"] as const).map((name) =>
           <button key={name} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}
