@@ -50,7 +50,6 @@ export type Run = { id: number; result: ClaimResult; bundle: Bundle; files: Reco
 
 export const routeLabels = { automatic: "Automatic", human_review: "Review", fraud_review: "Fraud Review" }
 export const decisionLabels = { covered: "Covered", undetermined: "Undetermined", not_covered: "Not covered" }
-export const decisionIcons = { covered: "⊙", undetermined: "○", not_covered: "⊗" }
 export const stageLabels: Record<string, string> = {
   intake: "Input validation",
   form: "Agent formulaire",

@@ -1,5 +1,6 @@
 "use client"
 
+import { X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { Bundle, Failure, readBundle, stageLabels } from "./claims"
 
@@ -64,7 +65,7 @@ export default function Upload({
         if (error) setFailure(error)
         setBusy(false)
       }}>
-        <header className="split"><h2>Upload claim</h2><button type="button" className="icon" onClick={onClose} aria-label="Close">×</button></header>
+        <header className="split"><h2>Upload claim</h2><button type="button" className="icon" onClick={onClose} aria-label="Close upload form"><X className="ui-icon" aria-hidden="true" /></button></header>
         <div className="upload-body">
           <label className="field">
             <strong>Claim bundle (.json)</strong>

@@ -1,5 +1,6 @@
 "use client"
 
+import { Check, Info, Upload } from "lucide-react"
 import { useRef, useState } from "react"
 import { payout, readable } from "./claims"
 
@@ -89,7 +90,7 @@ export default function Evaluation() {
   return <main className="evaluation">
     <div className="split evaluation-heading">
       <div><h1>Evaluation</h1>{report && <p className="mono muted">{report.stress ? "Stress report" : "Evaluator report"} · {report.name}</p>}</div>
-      <label className="button primary report-picker">↑ Import report
+      <label className="button primary report-picker"><Upload className="ui-icon" aria-hidden="true" /> Import report
         <input aria-label="Import evaluation report" type="file" accept=".json,application/json"
           onChange={(event) => { void importReport(event.target.files?.[0]); event.target.value = "" }} />
       </label>
@@ -128,9 +129,9 @@ export default function Evaluation() {
       {view !== "Cases" && checks.length > 0 && <section className="card">
         <div className="card-heading"><h2>{report.stress ? "Controls" : "Release gates"}</h2></div>
         <ul className="checks">{checks.map(([key, ok]) =>
-          <li className="split" key={key}><span>{names[key] ?? readable(key)}</span><span className={`badge ${ok ? "covered" : "not_covered"}`}>{ok ? "✓ Pass" : "Fail"}</span></li>)}</ul>
+          <li className="split" key={key}><span>{names[key] ?? readable(key)}</span><span className={`badge ${ok ? "covered" : "not_covered"}`}>{ok ? <><Check className="ui-icon" aria-hidden="true" /> Pass</> : "Fail"}</span></li>)}</ul>
       </section>}
-      <p className="evaluation-note">ⓘ Metrics are read from the imported report.</p>
+      <p className="evaluation-note"><Info className="ui-icon" aria-hidden="true" /> Metrics are read from the imported report.</p>
     </> : <section className="card empty">
       <h2>Open an evaluation report</h2>
       <p className="muted">Import the JSON output from the development evaluator or the stress runner.</p>

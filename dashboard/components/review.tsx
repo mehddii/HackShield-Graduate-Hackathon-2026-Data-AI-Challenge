@@ -1,13 +1,18 @@
 "use client"
 
+import {
+  AudioLines, Check, ChevronLeft, ChevronRight, CircleCheck, CircleHelp, CircleX,
+  Download, ExternalLink, FileText, Image, Info, Play, Plus, Upload,
+} from "lucide-react"
 import { useEffect, useState } from "react"
 import {
-  decisionIcons, decisionLabels, download, payout, readable, routeLabels, score, stageLabels,
+  decisionLabels, download, payout, readable, routeLabels, score, stageLabels,
 } from "./claims"
 import type { Evidence, Run } from "./claims"
 
 export function DecisionBadge({ value }: { value: keyof typeof decisionLabels }) {
-  return <span className={`badge ${value}`}><span aria-hidden="true">{decisionIcons[value]}</span> {decisionLabels[value]}</span>
+  const Icon = { covered: CircleCheck, undetermined: CircleHelp, not_covered: CircleX }[value]
+  return <span className={`badge ${value}`}><Icon className="ui-icon" aria-hidden="true" /> {decisionLabels[value]}</span>
 }
 
 const previewTypes: Record<string, string> = {
@@ -18,6 +23,7 @@ const previewTypes: Record<string, string> = {
 
 const sourceTabs = ["Source", "Image", "Audio"] as const
 type SourceTab = typeof sourceTabs[number]
+const sourceIcons = { Source: FileText, Image, Audio: AudioLines }
 const sourceTab = (evidence: Evidence): SourceTab =>
   evidence.source_type === "image" ? "Image" : evidence.source_type === "audio" ? "Audio" : "Source"
 const clauseId = (evidence: Evidence) => String(evidence.attributes.value)
@@ -65,8 +71,12 @@ function Sources({ run, selected, onSelect, tab, setTab }: {
 
   return <aside className="sources" aria-label="Evidence source viewer">
     <div className="source-tabs" aria-label="Source type">
-      {sourceTabs.map((name, index) => <button key={name} aria-pressed={name === tab}
-        onClick={() => setTab(name)}><span aria-hidden="true">{["▤", "▧", "≋"][index]}</span> {name}</button>)}
+      {sourceTabs.map((name) => {
+        const Icon = sourceIcons[name]
+        return <button key={name} aria-pressed={name === tab} onClick={() => setTab(name)}>
+          <Icon className="ui-icon" aria-hidden="true" /> {name}
+        </button>
+      })}
     </div>
     <div className="card source-card">
       {item ? <>
@@ -93,7 +103,7 @@ function Sources({ run, selected, onSelect, tab, setTab }: {
       </> : <div className="source-body muted">{run ? `No ${tab.toLowerCase()} evidence returned for this claim.` : "Select a claim to inspect its evidence."}</div>}
     </div>
     <div className="card source-note">
-      <strong>ⓘ Evidence sources</strong>
+      <strong className="row"><Info className="ui-icon" aria-hidden="true" /> Evidence sources</strong>
       <p className="muted">Open an evidence ID to inspect its source reference and extracted value. Uploaded files are available in this tab.</p>
     </div>
   </aside>
@@ -123,8 +133,8 @@ export default function Review({
         <div className="card claim-toolbar split">
           <h1 className="mono">{decision.claim_id}</h1>
           <div className="row">
-            <button className="icon" aria-label="Previous claim" disabled={!hasPrevious} onClick={() => move(-1)}>‹</button>
-            <button className="icon" aria-label="Next claim" disabled={!hasNext} onClick={() => move(1)}>›</button>
+            <button className="icon" aria-label="Previous claim" disabled={!hasPrevious} onClick={() => move(-1)}><ChevronLeft className="ui-icon" aria-hidden="true" /></button>
+            <button className="icon" aria-label="Next claim" disabled={!hasNext} onClick={() => move(1)}><ChevronRight className="ui-icon" aria-hidden="true" /></button>
           </div>
         </div>
 
@@ -159,21 +169,24 @@ export default function Review({
             </div>
           </details>
           {!result.stages.some((stage) => stage.status !== "ok") &&
-            <p className="stage-line">{result.stages.map((stage) => <span key={stage.stage} className="stage-ok">✓ {stageLabels[stage.stage] ?? stage.stage}</span>)}</p>}
+            <p className="stage-line">{result.stages.map((stage) => <span key={stage.stage} className="stage-ok"><Check className="ui-icon" aria-hidden="true" /> {stageLabels[stage.stage] ?? stage.stage}</span>)}</p>}
         </section>
 
         <div className="review-grid evidence-grid">
           <section className="card">
             <div className="card-heading split"><h2>Evidence ({evidenceRows.length})</h2>
-              <button className="button compact" onClick={onAdd}>+ Add evidence</button></div>
+              <button className="button compact" onClick={onAdd}><Plus className="ui-icon" aria-hidden="true" /> Add evidence</button></div>
             <div className="evidence-list">
-              {evidenceRows.map((item) => <div key={item.evidence_id} className={`evidence-row ${selected?.evidence_id === item.evidence_id ? "selected" : ""}`}>
-                <span aria-hidden="true" className="evidence-icon">{sourceTab(item) === "Image" ? "▧" : "▤"}</span>
-                <div><strong className="mono">{item.evidence_id}</strong><p>{item.claim}</p>
-                  {typeof item.attributes.ocr_backend === "string" && <small>OCR · {item.attributes.ocr_backend}</small>}</div>
-                <div className="evidence-actions"><span className="mono">{score(item.confidence)}</span>
-                  <button className="text-button" onClick={() => pick(item)}>View source ↗<span className="sr-only"> {item.evidence_id}</span></button></div>
-              </div>)}
+              {evidenceRows.map((item) => {
+                const Icon = sourceIcons[sourceTab(item)]
+                return <div key={item.evidence_id} className={`evidence-row ${selected?.evidence_id === item.evidence_id ? "selected" : ""}`}>
+                  <span className="evidence-icon"><Icon className="ui-icon" aria-hidden="true" /></span>
+                  <div><strong className="mono">{item.evidence_id}</strong><p>{item.claim}</p>
+                    {typeof item.attributes.ocr_backend === "string" && <small>OCR · {item.attributes.ocr_backend}</small>}</div>
+                  <div className="evidence-actions"><span className="mono">{score(item.confidence)}</span>
+                    <button className="text-button" onClick={() => pick(item)}>View source <ExternalLink className="ui-icon" aria-hidden="true" /><span className="sr-only"> {item.evidence_id}</span></button></div>
+                </div>
+              })}
             </div>
           </section>
           <section className="card priority">
@@ -214,7 +227,7 @@ export default function Review({
         <div className="card review-controls">
           <section><h2>Reviewer actions</h2>
             <div className="row">
-              <button className="button compact" onClick={() => download(`${decision.claim_id}.json`, JSON.stringify(result, null, 2), "application/json")}>Download result</button>
+              <button className="button compact" onClick={() => download(`${decision.claim_id}.json`, JSON.stringify(result, null, 2), "application/json")}><Download className="ui-icon" aria-hidden="true" /> Download result</button>
               <button className="button compact" onClick={() => download(`${decision.claim_id}-letter.txt`, result.letter.text, "text/plain")}>Download draft letter</button>
             </div>
           </section>
@@ -233,8 +246,8 @@ export default function Review({
         <h1>Review a claim</h1>
         <p className="muted">Upload a JSON bundle and its attachments to inspect the decision, evidence and pipeline stages.</p>
         <div className="row">
-          <button className="button primary" disabled={busy} onClick={onUpload}>↑ Upload claim</button>
-          <button className="button" disabled={busy} onClick={onSample}>Run sample claim</button>
+          <button className="button primary" disabled={busy} onClick={onUpload}><Upload className="ui-icon" aria-hidden="true" /> Upload claim</button>
+          <button className="button" disabled={busy} onClick={onSample}><Play className="ui-icon" aria-hidden="true" /> Run sample claim</button>
         </div>
       </section>}
     </main>

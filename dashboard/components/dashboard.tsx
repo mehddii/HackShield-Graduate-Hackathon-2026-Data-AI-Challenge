@@ -1,5 +1,6 @@
 "use client"
 
+import { Search, Upload as UploadIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { DecisionBadge, default as Review } from "./review"
 import Evaluation from "./evaluation"
@@ -127,7 +128,7 @@ export default function Dashboard() {
       <aside className="queue" aria-label="Claims queue">
         <div className="row"><h2>Claims queue</h2><span className="queue-count mono">{runs.length}</span></div>
         <label className="search">
-          <span aria-hidden="true">⌕</span><input ref={search} type="search" placeholder="Search claims…" aria-label="Search claims"
+          <Search className="ui-icon" aria-hidden="true" /><input ref={search} type="search" placeholder="Search claims…" aria-label="Search claims"
             value={query} onChange={(event) => setQuery(event.target.value)} />
           <kbd>⌘ K</kbd>
         </label>
@@ -146,7 +147,7 @@ export default function Dashboard() {
           )}
           {!visible.length && <p className="muted">{runs.length ? "No claims match this filter." : "No claims in this session."}</p>}
         </div>
-        <button className="button primary queue-upload" disabled={busy} onClick={openUpload}>↑ Upload claim</button>
+        <button className="button primary queue-upload" disabled={busy} onClick={openUpload}><UploadIcon className="ui-icon" aria-hidden="true" /> Upload claim</button>
       </aside>
 
       <div className="review-area" hidden={view !== "Review"}>
